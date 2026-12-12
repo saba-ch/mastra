@@ -36,11 +36,11 @@ const threadAgent = new Agent({
   memory,
   workspace: new Workspace({
     sandbox: async ({ requestContext }) => {
-      const sandbox = new DockerSandbox({ id: requestContext.get(MASTRA_THREAD_ID_KEY) });
+      const sandbox = new DockerSandbox({ id: requestContext.get(MASTRA_THREAD_ID_KEY) as string });
       await sandbox.start();
       return sandbox;
     },
-    sandboxCacheKey: ({ requestContext }) => requestContext.get(MASTRA_THREAD_ID_KEY),
+    sandboxCacheKey: ({ requestContext }) => requestContext.get(MASTRA_THREAD_ID_KEY) as string,
   }),
 });
 
@@ -189,7 +189,7 @@ Or from a client:
 await client.createBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
 ```
 
-This creates the channel and starts the bot. It needs `bots` in the Mastra config, `{}` when no bot is defined in code. A bot created at runtime is stored and comes back after a restart. A bot defined in code wins over a stored one with the same id.
+The bot is stored at once, and creates its channel and starts reading once the server's workers run, which is at once on a running server. It needs `bots` in the Mastra config, `{}` when no bot is defined in code. A bot created at runtime is stored and comes back after a restart. A bot defined in code wins over a stored one with the same id.
 
 ## Requirements
 

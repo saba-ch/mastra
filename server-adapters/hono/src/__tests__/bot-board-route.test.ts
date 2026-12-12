@@ -9,7 +9,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { MastraServer } from '../index';
 
-// A Mastra with `bots` mounts its board at `<apiPrefix>/board/*` and posts as the user its auth signed in.
 describe('the board route of a Mastra with bots', () => {
   const app = new Hono();
 

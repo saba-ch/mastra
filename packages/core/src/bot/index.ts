@@ -9,10 +9,7 @@ import { MASTRA_THREAD_ID_KEY, RequestContext } from '../request-context';
 import { createTool } from '../tools';
 import { instructions, notPosted, threadInstructions, threadNotPosted } from './instructions';
 
-/**
- * One chat channel on Mastra's board. `agent` reads every post and answers through a tool or stays
- * silent; `threadAgent` works each task in its own memory thread and sandbox.
- */
+/** A chat channel on Mastra's board, answered by two agents. */
 export class Bot {
   agent: Agent<any, any, any, any>;
   threadAgent: Agent<any, any, any, any>;

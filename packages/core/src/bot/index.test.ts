@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Agent } from '../agent';
 import { Mastra } from '../mastra';
 import { MockMemory } from '../memory/mock';
+import type { MemoryStorage } from '../storage/domains/memory/base';
 import { InMemoryStore } from '../storage/mock';
 import { Bot } from '.';
 
@@ -20,6 +21,7 @@ const until = { timeout: 15_000, interval: 100 };
 let openai: ReturnType<typeof createOpenAI>;
 let mastra: Mastra;
 let board: Board;
+let memory: MemoryStorage;
 
 const agent = (id: string) =>
   new Agent({
@@ -45,9 +47,6 @@ const asAda = async (path: string, body: Record<string, unknown>) => {
   return (await response.json()) as { message: { id: string }; task: { id: string } };
 };
 
-const session = async (threadId: string) =>
-  JSON.stringify((await (await storage.getStore('memory'))!.listMessages({ threadId, perPage: false })).messages);
-
 // The board keeps its own event ids from crypto.randomUUID, which the shared setup makes restart for every test.
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -55,6 +54,7 @@ beforeEach(() => {
 
 beforeAll(async () => {
   process.chdir(mkdtempSync(join(tmpdir(), 'mastra-bot-')));
+  memory = (await storage.getStore('memory'))!;
   await llm.start();
   openai = createOpenAI({ apiKey: 'aimock-test-key', baseURL: `${llm.url.replace(/\/+$/, '')}/v1` });
   const noReply = { toolCalls: [{ name: 'no_reply', arguments: '{"reason":"nothing to add"}' }] };
@@ -97,7 +97,9 @@ describe('Bot', () => {
 
       await vi.waitFor(
         async () =>
-          expect(await session('bot:wakes')).toContain(`[${message.id}] Ада-Lovelace: the login page redirects twice`),
+          expect(
+            JSON.stringify((await memory.listMessages({ threadId: 'bot:wakes', perPage: false })).messages),
+          ).toContain(`[${message.id}] Ада-Lovelace: the login page redirects twice`),
         until,
       );
     });
@@ -107,16 +109,16 @@ describe('Bot', () => {
 
       await vi.waitFor(
         async () =>
-          expect(await session(`bot:wakes:${task.id}`)).toContain(
-            'Task added by Ада-Lovelace:\\nfix the login redirect',
-          ),
+          expect(
+            JSON.stringify((await memory.listMessages({ threadId: `bot:wakes:${task.id}`, perPage: false })).messages),
+          ).toContain('Task added by Ада-Lovelace:\\nfix the login redirect'),
         until,
       );
       await vi.waitFor(
         async () =>
-          expect(await session('bot:wakes')).toContain(
-            `thread \\"fix the login redirect\\" (${task.id}): fixed the callback`,
-          ),
+          expect(
+            JSON.stringify((await memory.listMessages({ threadId: 'bot:wakes', perPage: false })).messages),
+          ).toContain(`thread \\"fix the login redirect\\" (${task.id}): fixed the callback`),
         until,
       );
     });
@@ -129,13 +131,19 @@ describe('Bot', () => {
 
       await vi.waitFor(
         async () =>
-          expect(await session(`bot:wakes:${task.id}`)).toContain(
-            `[${reply.message.id}] Ада-Lovelace: mention the redirect fix too`,
-          ),
+          expect(
+            JSON.stringify((await memory.listMessages({ threadId: `bot:wakes:${task.id}`, perPage: false })).messages),
+          ).toContain(`[${reply.message.id}] Ада-Lovelace: mention the redirect fix too`),
         until,
       );
-      expect(await session('bot:wakes')).not.toContain('yes, the usual place');
-      expect(await session(`bot:wakes:${plain.message.id}`)).toBe('[]');
+      expect(
+        JSON.stringify((await memory.listMessages({ threadId: 'bot:wakes', perPage: false })).messages),
+      ).not.toContain('yes, the usual place');
+      expect(
+        JSON.stringify(
+          (await memory.listMessages({ threadId: `bot:wakes:${plain.message.id}`, perPage: false })).messages,
+        ),
+      ).toBe('[]');
     });
 
     it('a person’s reply under a canceled task reaches its session, which answers without reopening the task', async () => {
@@ -153,7 +161,9 @@ describe('Bot', () => {
         expect(replies.filter(reply => reply.text === 'fixed the callback')).toHaveLength(2);
         expect(message.labels).toEqual({ 'board.task': 'canceled' });
       }, until);
-      expect(await session('bot:wakes')).not.toContain(`(${task.id}): turn failed`);
+      expect(
+        JSON.stringify((await memory.listMessages({ threadId: 'bot:wakes', perPage: false })).messages),
+      ).not.toContain(`(${task.id}): turn failed`);
     });
   });
 
@@ -163,7 +173,11 @@ describe('Bot', () => {
 
       await vi.waitFor(async () => {
         const { message: post } = await board.thread(message.id, { limit: 1 });
-        expect((await session('bot:quiet')).match(/called neither post_message nor no_reply/g)).toHaveLength(2);
+        expect(
+          JSON.stringify((await memory.listMessages({ threadId: 'bot:quiet', perPage: false })).messages).match(
+            /called neither post_message nor no_reply/g,
+          ),
+        ).toHaveLength(2);
         expect(post.labels).toEqual({});
       }, until);
       const { threads } = await board.threads({ channel: 'quiet' });
@@ -188,9 +202,9 @@ describe('Bot', () => {
 
       await vi.waitFor(
         async () =>
-          expect(await session('bot:broken')).toContain(
-            `[${task.id}] thread \\"rotate the api keys\\" (${task.id}): turn failed`,
-          ),
+          expect(
+            JSON.stringify((await memory.listMessages({ threadId: 'bot:broken', perPage: false })).messages),
+          ).toContain(`[${task.id}] thread \\"rotate the api keys\\" (${task.id}): turn failed`),
         until,
       );
     });
@@ -207,7 +221,9 @@ describe('Bot', () => {
       const { message } = await asAda('/messages', { channel: 'support', text: 'is the status page up?' });
       await vi.waitFor(
         async () =>
-          expect(await session('bot:support')).toContain(`[${message.id}] Ада-Lovelace: is the status page up?`),
+          expect(
+            JSON.stringify((await memory.listMessages({ threadId: 'bot:support', perPage: false })).messages),
+          ).toContain(`[${message.id}] Ада-Lovelace: is the status page up?`),
         until,
       );
       await mastra.stopWorkers();

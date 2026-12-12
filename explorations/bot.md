@@ -38,7 +38,10 @@ for (const [id, { agent, threadAgent }] of Object.entries(metadata ?? {}))
     } catch (error) {
       this.#logger?.error(`Stored bot ${id} was skipped: its agent is not registered`, { error });
     }
-await Promise.all(Object.entries(this.#bots).map(([id, bot]) => bot.start(id)));
+// a bot that fails to start is logged, and the others still start
+await Promise.all(
+  Object.entries(this.#bots).map(([id, bot]) => bot.start(id).catch(error => this.#logger?.error(`Bot ${id} did not start`, { error }))),
+);
 ```
 
 A bot starts reading its channel in `startWorkers()`, which `mastra dev` and the server call, and stops in `stopWorkers()`; one added while the workers run starts at once. Constructing a `Mastra` reads nothing.
@@ -123,11 +126,11 @@ The Bot owns no sandbox option. It sets `MASTRA_THREAD_ID_KEY` on the request co
 ```ts
 const workspace = new Workspace({
   sandbox: async ({ requestContext }) => {
-    const sandbox = new DockerSandbox({ id: requestContext.get(MASTRA_THREAD_ID_KEY), image: 'node:22-slim' });
+    const sandbox = new DockerSandbox({ id: requestContext.get(MASTRA_THREAD_ID_KEY) as string, image: 'node:22-slim' });
     await sandbox.start();
     return sandbox;
   },
-  sandboxCacheKey: ({ requestContext }) => requestContext.get(MASTRA_THREAD_ID_KEY),
+  sandboxCacheKey: ({ requestContext }) => requestContext.get(MASTRA_THREAD_ID_KEY) as string,
 });
 ```
 
@@ -136,30 +139,38 @@ const workspace = new Workspace({
 One loop per bot reads the board's events from a stored cursor, kept in the main memory thread's metadata.
 
 ```ts
+// in start(id)
 const board = await mastra.getBoard();
+await board.createChannel(bot);
 const memory = await mainAgent.getMemory();
 const main = { threadId: `bot:${bot}`, resourceId: `bot:${bot}` };
 const thread = (await memory.getThreadById(main)) ?? (await memory.createThread(main));
 
 // signal: stopWorkers() aborts it; onState: start() resolves once the feed is live
-for await (const event of board.events({ channel: bot, after: thread.metadata?.cursor }, { signal, onState })) {
-  const person = event.actor?.kind === 'person';
-  if (event.type === 'task.created' && person) {
-    const { message } = await board.thread(event.payload.id, { limit: 1 });
-    await wake(threadAgent, `Task added by ${event.actor.handle}:\n${message.text}`, message.id);
+this.#loop = (async () => {
+  for await (const event of board.events({ channel: bot, after: thread.metadata?.cursor }, { signal, onState })) {
+    const person = event.actor?.kind === 'person';
+    if (event.type === 'task.created' && person) {
+      const { message } = await board.thread(event.payload.id, { limit: 1 });
+      await wake(threadAgent, `Task added by ${event.actor.handle}:\n${message.text}`, message.id);
+    }
+    if (event.type === 'message.posted' && event.message && person) {
+      const text = `[${event.message.id}] ${event.actor.handle}: ${event.message.text}`;
+      const { message } = await board.thread(event.message.re ?? event.message.id, { limit: 1 });
+      if (event.message.re && message.task && !message.deleted) await wake(threadAgent, text, message.id);
+      if (!event.message.re && !message.task) await wake(mainAgent, text, message.id);
+    }
+    if (event.type === 'message.posted' && event.message?.re && event.actor?.id === `board:client:${bot}`) {
+      const { message } = await board.thread(event.message.re, { limit: 1 });
+      await wake(mainAgent, `[${event.message.id}] thread "${message.text}" (${message.id}): ${event.message.text}`, event.message.id);
+    }
+    await memory.updateThreadMetadata({ threadId: main.threadId, update: () => ({ cursor: event.cursor }) });
   }
-  if (event.type === 'message.posted' && event.message && person) {
-    const text = `[${event.message.id}] ${event.actor.handle}: ${event.message.text}`;
-    const { message } = await board.thread(event.message.re ?? event.message.id, { limit: 1 });
-    if (event.message.re && message.task && !message.deleted) await wake(threadAgent, text, message.id);
-    if (!event.message.re && !message.task) await wake(mainAgent, text, message.id);
-  }
-  if (event.type === 'message.posted' && event.message?.re && event.actor?.id === `board:client:${bot}`) {
-    const { message } = await board.thread(event.message.re, { limit: 1 });
-    await wake(mainAgent, `[${event.message.id}] thread "${message.text}" (${message.id}): ${event.message.text}`, event.message.id);
-  }
-  await memory.updateThreadMetadata({ threadId: main.threadId, update: () => ({ cursor: event.cursor }) });
-}
+})()
+  // if the feed throws, other than by stop(), the bot is logged as stopped and stays silent until a restart
+  .catch(error => {
+    if (!signal.aborted) mastra.getLogger()?.error(`Bot ${bot} stopped`, { error });
+  });
 ```
 
 `start_thread` and `message_thread` (section 7) wake a task session too, with the brief or the note. Nothing else wakes a session: not a top-level post by the bot, not a reply under a message that is not a task, and not a reply under a task whose message was deleted, which the board no longer lists and keeps no labels on. With no cursor stored, a bot starts reading at the board's head. The root is read only for the events a branch handles, and the bot's own reply is told by its actor id, `board:client:<bot>`.

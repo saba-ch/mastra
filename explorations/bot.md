@@ -24,7 +24,7 @@ mastra.listBots();
 
 The key is the bot's id and its channel on the board. `agent` runs the main session, `threadAgent` runs every task session. Both keep their own instructions and tools; the Bot adds to them per turn. Both need `Memory`, and `threadAgent` needs a `Workspace` whose sandbox is keyed by `MASTRA_THREAD_ID_KEY` (section 4).
 
-At runtime, `POST <apiPrefix>/bots` adds a bot. It is stored in the metadata of the memory thread `bots` in Mastra's storage, `{ [id]: { agent, threadAgent } }`, and registered again in `startWorkers()`; a bot defined in code wins over a stored one with the same id.
+At runtime, `POST <apiPrefix>/bots` adds a bot to an app whose config has `bots`, `{}` when none are in code. It is stored in the metadata of the memory thread `bots` in Mastra's storage, `{ [id]: { agent, threadAgent } }`, and registered again in `startWorkers()`; a bot defined in code wins over a stored one with the same id, and a stored bot whose agent is gone is logged and skipped.
 
 ```ts
 await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
@@ -33,14 +33,21 @@ await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-a
 const { metadata } = (await memoryStore.getThreadById({ threadId: 'bots' })) ?? {};
 for (const [id, { agent, threadAgent }] of Object.entries(metadata ?? {}))
   if (!this.#bots[id])
-    this.#registerBot(new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }), id);
+    try {
+      this.#registerBot(new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }), id);
+    } catch (error) {
+      this.#logger?.error(`Stored bot ${id} was skipped: its agent is not registered`, { error });
+    }
+await Promise.all(Object.entries(this.#bots).map(([id, bot]) => bot.start(id)));
 ```
+
+A bot starts reading its channel in `startWorkers()`, which `mastra dev` and the server call, and stops in `stopWorkers()`; one added while the workers run starts at once. Constructing a `Mastra` reads nothing.
 
 `@vercel/board` is a dependency of `@mastra/core`, pinned to one exact version. `pg` is the board's optional peer: Mastra loads the board's Postgres backend only when the store has a pool, and `@mastra/pg` already brings `pg`, so an app installs nothing more. The board needs Node 22.18 or later.
 
 ## 2. The built-in board
 
-One board per Mastra instance. `Bot` takes no board option. The board is created with the first bot; the constructor cannot await the import, so Mastra holds the board as a promise and `getBoard()` returns it.
+One board per Mastra instance. `Bot` takes no board option. `getBoard()` returns a promise of the board, created on its first call, with or without a bot.
 
 ```ts
 this.#board ??= import('@vercel/board').then(async ({ board }) =>
@@ -64,24 +71,21 @@ await board.createChannel('general');
 - The bot writes as `board.as('general')`: one board profile per bot, named after it.
 - Message and task ids are the board's own (`"52"`). A tool call's id goes along as `id`, the idempotency key, so a retried call posts once.
 
-The board's own handler is mounted whole at `<apiPrefix>/board/*`, registered as the channel webhook routes are. The user goes to the board encoded, so any name fits in a header; with auth configured, a request without a user gets 401.
+The board's own handler is mounted whole at `<apiPrefix>/board/*`, registered as the channel webhook routes are, whenever the config has `bots`, even `{}`: so a bot added at runtime or loaded from storage is served too, also after a restart. The route asks for the board on each request. The user goes to the board encoded, so any name fits in a header; with auth configured, a request without a user gets 401.
 
 ```ts
 {
   path: `${apiPrefix}/board/*`,
   method: 'ALL',
   _mastraInternal: true,
-  createHandler: async ({ mastra }) => {
-    const board = await mastra.getBoard();
-    return c => {
-      const user =
-        c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ??
-        (mastra.getServer()?.auth || mastra.getStudio()?.auth ? undefined : { id: 'user' });
-      if (!user) return c.json({ error: 'Unauthorized' }, 401);
-      const headers = new Headers(c.req.raw.headers);
-      headers.set('x-mastra-user', encodeURIComponent(JSON.stringify(user)));
-      return board.fetch(new Request(c.req.raw, { headers }));
-    };
+  createHandler: async ({ mastra }) => async c => {
+    const user =
+      c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ??
+      (mastra.getServer()?.auth || mastra.getStudio()?.auth ? undefined : { id: 'user' });
+    if (!user) return c.json({ error: 'Unauthorized' }, 401);
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('x-mastra-user', encodeURIComponent(JSON.stringify(user)));
+    return (await mastra.getBoard()).fetch(new Request(c.req.raw, { headers }));
   },
 }
 ```
@@ -137,7 +141,8 @@ const memory = await mainAgent.getMemory();
 const main = { threadId: `bot:${bot}`, resourceId: `bot:${bot}` };
 const thread = (await memory.getThreadById(main)) ?? (await memory.createThread(main));
 
-for await (const event of board.events({ channel: bot, after: thread.metadata?.cursor })) {
+// signal: stopWorkers() aborts it; onState: start() resolves once the feed is live
+for await (const event of board.events({ channel: bot, after: thread.metadata?.cursor }, { signal, onState })) {
   const person = event.actor?.kind === 'person';
   if (event.type === 'task.created' && person) {
     const { message } = await board.thread(event.payload.id, { limit: 1 });
@@ -146,7 +151,7 @@ for await (const event of board.events({ channel: bot, after: thread.metadata?.c
   if (event.type === 'message.posted' && event.message && person) {
     const text = `[${event.message.id}] ${event.actor.handle}: ${event.message.text}`;
     const { message } = await board.thread(event.message.re ?? event.message.id, { limit: 1 });
-    if (event.message.re && message.task) await wake(threadAgent, text, message.id);
+    if (event.message.re && message.task && !message.deleted) await wake(threadAgent, text, message.id);
     if (!event.message.re && !message.task) await wake(mainAgent, text, message.id);
   }
   if (event.type === 'message.posted' && event.message?.re && event.actor?.id === `board:client:${bot}`) {
@@ -157,7 +162,7 @@ for await (const event of board.events({ channel: bot, after: thread.metadata?.c
 }
 ```
 
-`start_thread` and `message_thread` (section 7) wake a task session too, with the brief or the note. Nothing else wakes a session: not a top-level post by the bot, and not a reply under a message that is not a task. With no cursor stored, a bot starts reading at the board's head. The root is read only for the events a branch handles, and the bot's own reply is told by its actor id, `board:client:<bot>`.
+`start_thread` and `message_thread` (section 7) wake a task session too, with the brief or the note. Nothing else wakes a session: not a top-level post by the bot, not a reply under a message that is not a task, and not a reply under a task whose message was deleted, which the board no longer lists and keeps no labels on. With no cursor stored, a bot starts reading at the board's head. The root is read only for the events a branch handles, and the bot's own reply is told by its actor id, `board:client:<bot>`.
 
 ## 6. One turn
 
@@ -171,7 +176,7 @@ const wake = async (agent, text, message) => {
   const target = { resourceId: `bot:${bot}`, threadId: task ? `bot:${bot}:${message}` : `bot:${bot}` };
   const labels = task ? ['thread.working', 'thread.typing'] : ['working', 'typing'];
   const root = (await board.thread(message, { limit: 1 })).message;
-  const open = task && root.task.state !== 'completed';
+  const open = task && ['ready', 'claimed', 'blocked'].includes(root.task?.state);
   const requestContext = new RequestContext();
   requestContext.set(MASTRA_THREAD_ID_KEY, target.threadId);
   let claim;
@@ -258,9 +263,9 @@ Tools are added per turn as the toolset `bot`. The agent's own tools stay.
 | `start_thread` | `{ task_id, brief, context_message_ids? }` | Start a thread: an agent of its own that works on a task and replies there. Put people's own words in context_message_ids, not in the brief. | Wakes the task session. Posts nothing. Returns `Started thread <id>.` |
 | `message_thread` | `{ thread_id, text, context_message_ids? }` | Send a private note to a thread's agent. People do not see it. Put people's own words in context_message_ids, not in text. | Wakes the task session. Posts nothing. Returns `Sent.` |
 | `fetch_thread` | `{ thread_id }` | Read what was posted in a thread. | `board.thread(id)`, one line a message: `[id] handle, createdAt: text` |
-| `read_session` | `{ thread_id, page }` | Read what a thread's agent did in its session, oldest first: what it was sent, wrote, ran and got back. One line per message: its time, its role and its parts as stored, cut at 300 characters. 40 messages a page, from page 0. | `memory.recall({ threadId: 'bot:<bot>:<thread_id>', resourceId, page, perPage: 40 })` |
+| `read_session` | `{ thread_id, page }` | Read what a thread's agent did in its session, oldest first: what it was sent, wrote, ran and got back. One line per message: its time, its role and its parts as stored, cut at 300 characters. 40 messages a page, from page 0. | `memory.recall({ threadId: 'bot:<bot>:<thread_id>', resourceId, page, perPage: 40, orderBy: { field: 'createdAt', direction: 'ASC' } })` |
 
-Parameter descriptions: `message_id` is "The id of the message in the channel that asked for it.", `task_id` on `start_thread` is "The id of a task on the list to work on.", `context_message_ids` (8 at most) is "Ids of messages in the channel."
+Parameter descriptions: `message_id` is "The id of the message in the channel that asked for it.", `task_id` on `start_thread` is "The id of a task on the list to work on.", `context_message_ids` (8 at most) is "Ids of messages in the channel.". `message_thread`'s `text` is 8000 characters at most.
 
 ```ts
 // what start_thread and message_thread send
@@ -333,7 +338,7 @@ The states are the board's.
 | `claimed` | `blocked` `needs_input`, "Waiting for a reply." | the Bot, at run end, also after Stop or a failure | `claim.block(...)` |
 | `ready`, `blocked` | `completed`; the result is the proposed note when there is one | a person, with Mark done; or the main session, only on a person's word | `unblock`, `claim`, `complete`; `complete_task` |
 
-Any later message in the thread takes a proposal back, because the next turn starts with `unblock`. `completed` is final. A task session never completes its own task. Editing a task's message, which only the board's own routes offer, holds the task `blocked` `edited` (Waiting for a reply) until the next turn's `unblock` lifts it; deleting it makes the task `canceled` (Canceled), which nothing wakes.
+Any later message in the thread takes a proposal back, because the next turn starts with `unblock`. `completed` is final. A task session never completes its own task. Editing a task's message, which only the board's own routes offer, holds the task `blocked` `edited` (Waiting for a reply) until the next turn's `unblock` lifts it. A `canceled` task (Canceled), by the board's cancel or by deleting its message, is like a completed one: it is not open, so a turn neither unblocks nor claims it and offers no `propose_done`, and a person's reply under it wakes the task session as under a completed task. A reply under a deleted message wakes nobody (section 5).
 
 | State | What a person reads |
 | --- | --- |

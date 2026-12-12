@@ -189,7 +189,7 @@ Or from a client:
 await client.createBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
 ```
 
-This creates the channel and starts the bot. A bot created at runtime is stored and comes back after a restart. A bot defined in code wins over a stored one with the same id.
+This creates the channel and starts the bot. It needs `bots` in the Mastra config, `{}` when no bot is defined in code. A bot created at runtime is stored and comes back after a restart. A bot defined in code wins over a stored one with the same id.
 
 ## Requirements
 

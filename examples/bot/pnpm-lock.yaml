@@ -1,0 +1,55 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+overrides:
+  '@mastra/core': link:../../packages/core
+  '@mastra/docker': link:../../workspaces/docker
+  '@mastra/memory': link:../../packages/memory
+  '@mastra/pg': link:../../stores/pg
+  mastra: link:../../packages/cli
+
+importers:
+
+  .:
+    dependencies:
+      '@mastra/core':
+        specifier: link:../../packages/core
+        version: link:../../packages/core
+      '@mastra/docker':
+        specifier: link:../../workspaces/docker
+        version: link:../../workspaces/docker
+      '@mastra/memory':
+        specifier: link:../../packages/memory
+        version: link:../../packages/memory
+      '@mastra/pg':
+        specifier: link:../../stores/pg
+        version: link:../../stores/pg
+      mastra:
+        specifier: link:../../packages/cli
+        version: link:../../packages/cli
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+packages:
+
+  typescript@5.9.3:
+    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+snapshots:
+
+  typescript@5.9.3: {}
+
+  zod@4.6.7: {}

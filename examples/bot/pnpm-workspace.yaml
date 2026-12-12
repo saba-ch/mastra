@@ -1,0 +1,15 @@
+packages:
+  - '.'
+
+overrides:
+  '@mastra/core': link:../../packages/core
+  '@mastra/docker': link:../../workspaces/docker
+  '@mastra/memory': link:../../packages/memory
+  '@mastra/pg': link:../../stores/pg
+  mastra: link:../../packages/cli
+
+onlyBuiltDependencies:
+  - esbuild
+  - cpu-features
+  - protobufjs
+  - ssh2

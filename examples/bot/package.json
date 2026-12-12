@@ -1,0 +1,20 @@
+{
+  "name": "examples-bot",
+  "type": "module",
+  "private": true,
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "mastra dev"
+  },
+  "dependencies": {
+    "@mastra/core": "latest",
+    "@mastra/docker": "latest",
+    "@mastra/memory": "latest",
+    "@mastra/pg": "latest",
+    "mastra": "latest",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

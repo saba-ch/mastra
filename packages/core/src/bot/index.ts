@@ -9,6 +9,17 @@ import { MASTRA_THREAD_ID_KEY, RequestContext } from '../request-context';
 import { createTool } from '../tools';
 import { instructions, notPosted, threadInstructions, threadNotPosted } from './instructions';
 
+export type {
+  BoardEventView,
+  Me,
+  MessageView,
+  TaskClaim,
+  TasksPage,
+  ThreadSummaryView,
+  ThreadView,
+  ThreadsPage,
+} from '@vercel/board';
+
 /** A chat channel on Mastra's board, answered by two agents. */
 export class Bot {
   agent: Agent<any, any, any, any>;

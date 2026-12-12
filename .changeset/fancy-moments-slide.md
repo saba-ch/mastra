@@ -16,3 +16,5 @@ export const mastra = new Mastra({
 
 await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
 ```
+
+`@mastra/core/bot` also exports the board's types that a page needs, such as `MessageView`, `ThreadSummaryView` and `BoardEventView`, so no app installs the board itself.

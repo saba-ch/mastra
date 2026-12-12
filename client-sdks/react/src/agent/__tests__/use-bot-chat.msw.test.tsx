@@ -118,7 +118,7 @@ describe('useBotChat', () => {
     await waitFor(() => expect(result.current.isRunning).toBe(true));
   });
 
-  it("counts a task's replies from the feed and is running while its last reply carries `working`", async () => {
+  it("counts a task's replies from the feed and is running and typing while its last reply carries the labels", async () => {
     const { send, feeds } = serveBoard({
       pages: {
         '': {
@@ -137,10 +137,16 @@ describe('useBotChat', () => {
     const { result } = renderHook(() => useBotChat({ botId: 'general' }), { wrapper });
     await waitFor(() => expect(feeds).toHaveLength(1));
 
-    send({ cursor: '101', type: 'message.posted', message: message('54', { re: '52', labels: { working: 'true' } }) });
+    expect(result.current.typing).toBe(false);
+    send({
+      cursor: '101',
+      type: 'message.posted',
+      message: message('54', { re: '52', labels: { working: 'true', typing: 'true' } }),
+    });
 
     await waitFor(() => expect(result.current.threads['52']).toMatchObject({ replies: 2, last: { id: '54' } }));
     expect(result.current.isRunning).toBe(true);
+    expect(result.current.typing).toBe(true);
     expect(result.current.messages.map(shown => shown.id)).toEqual(['52']);
   });
 
@@ -229,10 +235,12 @@ describe('useBotChat', () => {
     send({
       cursor: '101',
       type: 'labels.changed',
-      message: message('52', { version: 70, labels: { 'thread.working': 'true' } }),
+      message: message('52', { version: 70, labels: { 'thread.working': 'true', 'thread.typing': 'true' } }),
     });
     await waitFor(() => expect(result.current.thread.isRunning).toBe(true));
+    expect(result.current.thread.typing).toBe(true);
     expect(result.current.channel.isRunning).toBe(false);
+    expect(result.current.channel.typing).toBe(false);
     expect(feeds).toHaveLength(1);
 
     act(() => result.current.thread.sendMessage({ message: 'is it on staging?' }));

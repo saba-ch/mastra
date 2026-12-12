@@ -71,6 +71,8 @@ export const useBotChat = ({
   /** Posts `message`, shown at once in `pending`. Pass a failed post's `id` to send it again; it still posts once. */
   sendMessage: (args: { message: string; id?: string }) => void;
   isRunning: boolean;
+  /** Whether the bot is writing: a top-level message or a thread's last reply carries `typing`, or the task's message `thread.typing`. */
+  typing: boolean;
   cancelRun: () => Promise<{ aborted: boolean }>;
   /** Marks the task done, with the note its thread's agent proposed it with as the result. */
   completeTask: () => Promise<{ task: MessageView }>;
@@ -191,6 +193,9 @@ export const useBotChat = ({
     isRunning: taskId
       ? !!board.messages[taskId]?.labels['thread.working']
       : Object.values(threads).some(listed => listed.message.labels.working || listed.last?.labels.working),
+    typing: taskId
+      ? !!board.messages[taskId]?.labels['thread.typing']
+      : Object.values(threads).some(listed => listed.message.labels.typing || listed.last?.labels.typing),
     cancelRun: () => bot.abortThread({ taskId }),
     completeTask: () => completeTask(queryClient, client, botId, taskId!),
     isLoading: snapshot.isLoading,

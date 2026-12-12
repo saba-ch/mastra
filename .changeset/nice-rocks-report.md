@@ -8,7 +8,7 @@ Added `useBotChat` for a bot's channel or one task's thread, and `useBots` and `
 import { useBotChat } from '@mastra/react';
 import { useBotTasks } from '@mastra/react/hooks/bots';
 
-const channel = useBotChat({ botId: 'general' }); // messages, pending, sendMessage, isRunning, cancelRun, error
+const channel = useBotChat({ botId: 'general' }); // messages, pending, sendMessage, isRunning, typing, cancelRun, error
 const thread = useBotChat({ botId: 'general', taskId: '52' }); // thread.message is the task's own message
 const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' });
 if (channel.isLoading) return <Spinner />;

@@ -55,11 +55,11 @@ export const mastra = new Mastra({
 
 Run `mastra dev` and open **Bots** in Studio. Post a message in `general` and the bot answers.
 
-| Option | What it is |
-| --- | --- |
+| Option              | What it is                               |
+| ------------------- | ---------------------------------------- |
 | The key (`general`) | The bot's id and the name of its channel |
-| `agent` | Answers in the channel |
-| `threadAgent` | Works each task in the task's thread |
+| `agent`             | Answers in the channel                   |
+| `threadAgent`       | Works each task in the task's thread     |
 
 Both agents keep their own instructions, tools and model. The bot adds what they need to post, stay silent and manage tasks.
 
@@ -73,13 +73,13 @@ Both agents keep their own instructions, tools and model. The bot adds what they
 
 **Finishing a task.** When the work is done, the task's agent proposes it as done with a short note. A person marks it done. A new reply in the thread takes the proposal back until the agent has handled it.
 
-| A task card says | Meaning |
-| --- | --- |
-| To do | On the list, not started |
-| Working | Its agent is running |
-| Waiting for a reply | Its agent stopped and needs something from you |
-| Ready to mark done | Its agent proposed it as done; the card shows the note and **Mark done** |
-| Done | A person marked it done |
+| A task card says    | Meaning                                                                  |
+| ------------------- | ------------------------------------------------------------------------ |
+| To do               | On the list, not started                                                 |
+| Working             | Its agent is running                                                     |
+| Waiting for a reply | Its agent stopped and needs something from you                           |
+| Ready to mark done  | Its agent proposed it as done; the card shows the note and **Mark done** |
+| Done                | A person marked it done                                                  |
 
 **One at a time.** Each post gets its own turn, in the order posts arrive. A post made while the bot is working waits and is answered next. **Stop** ends the running turn; the next post starts a new one with the history intact.
 
@@ -89,11 +89,11 @@ Both agents keep their own instructions, tools and model. The bot adds what they
 
 A post is from whoever is signed in. There is nothing to fill in.
 
-| Setup | A post is from |
-| --- | --- |
+| Setup                                                       | A post is from                    |
+| ----------------------------------------------------------- | --------------------------------- |
 | Auth configured (`server.auth`, or `studio.auth` in Studio) | The signed-in user, shown by name |
-| No auth (plain `mastra dev`) | One local person, shown as `user` |
-| The bot | The bot, shown by its id |
+| No auth (plain `mastra dev`)                                | One local person, shown as `user` |
+| The bot                                                     | The bot, shown by its id          |
 
 ## Use a bot in your app
 
@@ -104,13 +104,19 @@ import { useBotChat } from '@mastra/react';
 import { useBotTasks } from '@mastra/react/hooks/bots';
 
 export function Channel() {
-  const { messages, me, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general' });
+  const { messages, pending, me, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general' });
 
   return (
     <>
       {messages.map(message => (
         <p key={message.id}>
-          <b>{message.by.actor === me?.actor ? 'You' : message.author.handle}</b> {message.text}
+          <b>{message.by.actor === me?.actor ? 'You' : message.author?.handle}</b> {message.text}
+        </p>
+      ))}
+      {pending.map(post => (
+        <p key={post.id}>
+          <b>You</b> {post.text}{' '}
+          {post.failed && <button onClick={() => sendMessage({ message: post.text, id: post.id })}>Retry</button>}
         </p>
       ))}
       {isRunning && <button onClick={cancelRun}>Stop</button>}
@@ -122,20 +128,23 @@ export function Channel() {
 }
 
 export function Thread({ taskId }: { taskId: string }) {
-  const { messages, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general', taskId });
-  const { completeTask } = useBotTasks({ botId: 'general' });
+  const { messages, pending, sendMessage, isRunning, cancelRun, completeTask } = useBotChat({
+    botId: 'general',
+    taskId,
+  });
+  const { createTask } = useBotTasks({ botId: 'general' });
   // the same shape as the channel, for one task's thread
 }
 ```
 
-| Hook | Returns |
-| --- | --- |
-| `useBotChat({ botId })` | The channel: `messages`, `threads` (reply count and last reply per task), `me`, `sendMessage`, `isRunning`, `cancelRun`, `hasNextPage`, `fetchNextPage` |
-| `useBotChat({ botId, taskId })` | One task's thread: `messages`, `me`, `sendMessage`, `isRunning`, `cancelRun` |
-| `useBotTasks({ botId })` | `data` (the tasks with their state), `createTask`, `completeTask` |
-| `useBots()` | `data` (the bots) |
+| Hook                            | Returns                                                                                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useBotChat({ botId })`         | The channel: `messages`, `pending`, `threads` (reply count and last reply per message), `me`, `sendMessage`, `isRunning`, `cancelRun`, `hasNextPage`, `fetchNextPage` |
+| `useBotChat({ botId, taskId })` | One task's thread: `messages`, `pending`, `me`, `sendMessage`, `isRunning`, `cancelRun`, `completeTask()`                                                             |
+| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                   |
+| `useBots()`                     | `data` (the bots)                                                                                                                                                     |
 
-`useBotChat` follows `useChat`. Messages update live, and a message you send shows at once while it is on its way.
+`useBotChat` follows `useChat`. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once.
 
 ### With the client
 
@@ -149,21 +158,22 @@ await bot.createPost({ id: crypto.randomUUID(), text: 'the login page redirects 
 const { threads, cursor } = await bot.listPosts({});
 
 for await (const event of bot.events({ after: cursor })) {
-  if (event.type === 'message.posted') console.log(`${event.message.author.handle}: ${event.message.text}`);
+  if (event.type === 'message.posted' && event.message)
+    console.log(`${event.message.author?.handle}: ${event.message.text}`);
 }
 ```
 
-| Method | What it does |
-| --- | --- |
-| `bot.listPosts({ before })` | A page of the channel, latest first |
-| `bot.getThread(taskId)` | A task's message and its replies |
-| `bot.events({ after })` | A live feed of changes from a cursor |
-| `bot.createPost({ id, text, taskId? })` | Post in the channel, or reply in a task's thread |
-| `bot.listTasks()` | The bot's tasks with their state |
-| `bot.createTask({ id, text })` | Add a task |
-| `bot.completeTask({ taskId })` | Mark a task done |
-| `bot.abortThread({ taskId? })` | Stop the running turn in the channel, or in a task's thread |
-| `bot.getMe()` | Who the caller is |
+| Method                                  | What it does                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------------- |
+| `bot.listPosts({ before })`             | A page of the channel, latest first                                               |
+| `bot.getThread(taskId)`                 | A task's message and its replies                                                  |
+| `bot.events({ after, signal })`         | A live feed of changes from a cursor; it reconnects from the last event by itself |
+| `bot.createPost({ id, text, taskId? })` | Post in the channel, or reply in a task's thread                                  |
+| `bot.listTasks()`                       | The bot's tasks with their state                                                  |
+| `bot.createTask({ id, text })`          | Add a task                                                                        |
+| `bot.completeTask({ taskId, result? })` | Mark a task done                                                                  |
+| `bot.abortThread({ taskId? })`          | Stop the running turn in the channel, or in a task's thread                       |
+| `bot.getMe()`                           | Who the caller is                                                                 |
 
 The `id` you pass on a post or a task is yours to make. Sending the same `id` twice posts once.
 

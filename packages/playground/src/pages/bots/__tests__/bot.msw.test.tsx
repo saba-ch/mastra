@@ -144,6 +144,22 @@ describe('Bot page', () => {
     });
   });
 
+  describe('when Mark done on a card fails', () => {
+    it('leaves Mark done ready to press again', async () => {
+      serveBoard(tasksInEveryState);
+      server.use(
+        http.post(`${board}/tasks/52/unblock`, () => HttpResponse.json({ error: 'unavailable' }, { status: 503 })),
+      );
+      renderPage();
+
+      const markDone = within(await card(awaitingTask.text)).getByRole('button', { name: 'Mark done' });
+      fireEvent.click(markDone);
+      await waitFor(() => expect(markDone.getAttribute('aria-busy')).toBe('true'));
+
+      await waitFor(() => expect(markDone.getAttribute('aria-busy')).toBeNull());
+    });
+  });
+
   describe('when Mark done is pressed on a card', () => {
     it('completes the task with the note it was proposed with', async () => {
       serveBoard(tasksInEveryState);

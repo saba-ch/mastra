@@ -163,7 +163,7 @@ export function Tasks() {
 | `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                                                               |
 | `useBots()`                     | `data` (the bots)                                                                                                                                                                                                 |
 
-`useBotChat` follows `useChat`. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
+`useBotChat` follows `useChat`. The channel's `messages` are in post order. Its pages come by latest activity, so it shows only what was posted since the oldest loaded page begins, and **Load earlier** (`fetchNextPage`) only ever adds above; a task that is older but still active is in the Tasks list until then. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
 
 Mark done, from the thread's `completeTask()` or `useBotTasks`'s `completeTask(taskId)`, completes the task with the note its agent proposed it with, the note the task's message shows.
 
@@ -186,7 +186,7 @@ for await (const event of bot.events({ after: cursor })) {
 
 | Method                                  | What it does                                                                      |
 | --------------------------------------- | --------------------------------------------------------------------------------- |
-| `bot.listPosts({ before })`             | A page of the channel, latest first                                               |
+| `bot.listPosts({ before })`             | A page of the channel's threads by latest activity, newest last                   |
 | `bot.getThread(taskId)`                 | A task's message and its replies                                                  |
 | `bot.events({ after, signal })`         | A live feed of changes from a cursor; it reconnects from the last event by itself |
 | `bot.createPost({ id, text, taskId? })` | Post in the channel, or reply in a task's thread                                  |

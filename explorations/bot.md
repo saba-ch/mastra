@@ -418,7 +418,7 @@ await client.createBot({ id, agent, threadAgent });   // POST /bots
 
 `id` on a post or a task is made by the caller (`crypto.randomUUID()`), so a retry posts once. Types are the board's (`Me`, `MessageView`, `ThreadSummaryView`, `ThreadView`, `ThreadsPage`, `TasksPage`, `TaskClaim`, `BoardEventView`), re-exported as types by `@mastra/core/bot` and again by `@mastra/client-js`; `@mastra/core` is the only package that depends on `@vercel/board`, and the client packages already depend on `@mastra/core`, so an app installs nothing more.
 
-`events` is an async generator over fetch and the package's SSE transform (`Accept: text/event-stream`). It ends when `signal` aborts. A connection that drops, or that the board closes (every 280 s), is opened again from the last event's cursor, at once after a clean close, after 1 s doubling to 30 s while it keeps failing; a refusal (4xx) ends it with the error. Without `after`, it starts at the board's head.
+`events` is an async generator over fetch and the package's SSE transform (`Accept: text/event-stream`). It ends when `signal` aborts. A connection that drops, or that the board closes (every 280 s), is opened again from the last event's cursor, at once after a clean close, after 1 s doubling to 30 s while it keeps failing; a refusal (4xx other than 408 and 429, or 501) ends it with the error, as `isTerminalReconnectError` decides for the client's other reconnecting streams. Without `after`, it starts at the board's head.
 
 How a page stays current: a snapshot, then one feed from its cursor. Every event carries the whole message with a `version`, and the newer version wins.
 
@@ -463,23 +463,25 @@ createTask({ text: 'rotate the staging keys' });
 completeTask('52');
 ```
 
-`useBotChat` is exported where `useChat` is and follows it: `messages`, `sendMessage({ message })`, `isRunning`, `cancelRun`. It returns every field in both forms; the table says which one each is for.
+`useBotChat` is exported where `useChat` is, with its `Pending` type, and follows it: `messages`, `sendMessage({ message })`, `isRunning`, `cancelRun`. It returns every field in both forms; the table says which one each is for.
 
-| Field                                                | Channel (`botId`)                                                                              | Thread (`botId`, `taskId`)                                             |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `message`                                            |                                                                                                | the task's own message with its `task`, as in the board's `ThreadView` |
-| `messages`                                           | the channel's top-level messages, oldest first (`MessageView[]`)                               | the thread's replies, oldest first                                     |
-| `pending`                                            | posts on their way, `{ id, text, taskId?, failed }`, shown after `messages`                    | the same, for the thread (`taskId` is the task's)                      |
-| `threads`                                            | per top-level message, by its id: its reply count and last reply (`ThreadSummaryView`)         |                                                                        |
-| `me`                                                 | the board's `GET /me`                                                                          | the same                                                               |
-| `sendMessage({ message, id? })`                      | `bot.createPost`                                                                               | `bot.createPost` with `taskId`                                         |
-| `isRunning`                                          | a top-level message or a thread's last reply carries `working`                                 | the task's message carries `thread.working`                            |
-| `cancelRun`                                          | `bot.abortThread({})`                                                                          | `bot.abortThread({ taskId })`                                          |
-| `completeTask()`                                     |                                                                                                | `bot.completeTask`, with the proposed note as the result               |
-| `isLoading`, `error`                                 | `isLoading` while the latest page loads; `error` from that page or the feed                    | the same, for `getThread`                                              |
-| `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` | the channel loads its latest 50; `fetchNextPage` loads the page before, by the board's `older` |                                                                        |
+| Field                                                | Channel (`botId`)                                                                                     | Thread (`botId`, `taskId`)                                             |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `message`                                            |                                                                                                       | the task's own message with its `task`, as in the board's `ThreadView` |
+| `messages`                                           | the channel's top-level messages in post order, oldest first, from the loaded pages' boundary (below) | the thread's replies, oldest first                                     |
+| `pending`                                            | posts on their way, `{ id, text, taskId?, failed }`, shown after `messages`                           | the same, for the thread (`taskId` is the task's)                      |
+| `threads`                                            | per top-level message, by its id: its reply count and last reply (`ThreadSummaryView`)                |                                                                        |
+| `me`                                                 | the board's `GET /me`                                                                                 | the same                                                               |
+| `sendMessage({ message, id? })`                      | `bot.createPost`                                                                                      | `bot.createPost` with `taskId`                                         |
+| `isRunning`                                          | a top-level message or a thread's last reply carries `working`                                        | the task's message carries `thread.working`                            |
+| `cancelRun`                                          | `bot.abortThread({})`                                                                                 | `bot.abortThread({ taskId })`                                          |
+| `completeTask()`                                     |                                                                                                       | `bot.completeTask`, with the proposed note as the result               |
+| `isLoading`, `error`                                 | `isLoading` while the latest page loads; `error` from that page or the feed                           | the same, for `getThread`                                              |
+| `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` | the channel loads its latest 50; `fetchNextPage` loads the page before, by the board's `older`        |                                                                        |
 
 `completeTask(taskId)` on `useBotTasks` is the Mark done on a task card in the channel; the thread form's `completeTask()` is the one in the thread panel's header. Both take the proposed note from the task's message in `['bot', botId]`, the message the card and the header show. `createTask({ text })` is Add task.
+
+The board pages a channel's threads by latest activity (the latest reply, or the root when it has none), so a page can hold an old task that has a fresh reply. The channel stays in post order and shows only the top-level messages posted at or after the oldest loaded page's boundary, the earliest latest activity among the loaded threads, while the board has an `older` page. Every message posted after that boundary is loaded, so the list has no gap, and `fetchNextPage` only adds messages above it. An older message a page brought in for its recent activity waits until Load earlier reaches it; its task is in the Tasks list and its thread opens from there, and `threads` holds it meanwhile.
 
 `message` comes from `getThread`, so a thread opened from the Tasks list has its header even when its task is older than the channel's loaded pages. `isLoading` and `error` tell loading, an empty channel (`messages` empty, no `error`) and a failed load apart.
 

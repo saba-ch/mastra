@@ -29,6 +29,16 @@ export type {
   KnowledgeSequenceResponse,
   KnowledgeTreeResponse,
 } from './resources/knowledge';
+export type {
+  BoardEventView,
+  Me,
+  MessageView,
+  TaskClaim,
+  TasksPage,
+  ThreadSummaryView,
+  ThreadView,
+  ThreadsPage,
+} from '@mastra/core/bot';
 export { agentControllerMessageText, isKnownAgentControllerEvent } from './resources/agent-controller';
 export type {
   MastraDBMessage,

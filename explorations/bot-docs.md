@@ -6,12 +6,6 @@ Use a bot when a team should share one conversation with an agent and hand it jo
 
 ## Quickstart
 
-Install the board, which stores what people see:
-
-```bash
-npm install @vercel/board
-```
-
 Define two agents and register a bot:
 
 ```ts

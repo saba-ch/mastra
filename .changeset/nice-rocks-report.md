@@ -10,6 +10,6 @@ import { useBotTasks } from '@mastra/react/hooks/bots';
 
 const channel = useBotChat({ botId: 'general' }); // messages, pending, sendMessage, isRunning, typing, cancelRun, error
 const thread = useBotChat({ botId: 'general', taskId: '52' }); // thread.message is the task's own message
-const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' });
+const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' }); // await completeTask(taskId)
 if (channel.isLoading) return <Spinner />;
 ```

@@ -1,7 +1,7 @@
 import { v4 as uuid } from '@lukeed/uuid';
 import type { MessageView, ThreadSummaryView } from '@mastra/core/bot';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { UseMutateFunction, UseQueryResult } from '@tanstack/react-query';
+import type { UseMutateAsyncFunction, UseMutateFunction, UseQueryResult } from '@tanstack/react-query';
 
 import { completeTask } from '../../agent/use-bot-chat';
 import { useMastraClient } from '../../mastra-client-context';
@@ -13,7 +13,8 @@ export const useBotTasks = ({
   botId: string;
 }): UseQueryResult<ThreadSummaryView[], Error> & {
   createTask: UseMutateFunction<{ task: MessageView }, Error, { text: string }>;
-  completeTask: UseMutateFunction<{ task: MessageView }, Error, string>;
+  /** Resolves once the task is done, so a button can show it is busy until then. */
+  completeTask: UseMutateAsyncFunction<{ task: MessageView }, Error, string>;
 } => {
   const client = useMastraClient();
   const queryClient = useQueryClient();
@@ -32,5 +33,5 @@ export const useBotTasks = ({
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 
-  return { ...tasks, createTask, completeTask: completion.mutate };
+  return { ...tasks, createTask, completeTask: completion.mutateAsync };
 };

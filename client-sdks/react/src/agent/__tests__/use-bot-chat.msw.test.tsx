@@ -283,7 +283,7 @@ describe('useBotTasks', () => {
     await waitFor(() => expect(result.current.thread.message?.task).toBeDefined());
     await waitFor(() => expect(result.current.tasks.data).toHaveLength(1));
 
-    act(() => result.current.tasks.completeTask('52'));
+    await act(() => result.current.tasks.completeTask('52'));
 
     await waitFor(() => expect(listed).toBe(2));
     expect(completed).toEqual([{ epoch: 2, token: 'tok', result: 'Fixed in auth/callback.ts.' }]);

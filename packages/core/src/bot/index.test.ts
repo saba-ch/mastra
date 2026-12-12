@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { MockLanguageModelV2, convertArrayToReadableStream } from '@internal/ai-sdk-v5/test';
+import { createOpenAI } from '@ai-sdk/openai-v5';
+import { LLMock } from '@copilotkit/aimock';
 import type { Board } from '@vercel/board';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,74 +13,25 @@ import { MockMemory } from '../memory/mock';
 import { InMemoryStore } from '../storage/mock';
 import { Bot } from '.';
 
-// Each session's model answers by what it was last sent: a wake gets `wake`, a tool result gets `result`.
-type Answer = { tool: string; input: Record<string, string> } | { text: string } | Error;
-
-function scriptedAgent(id: string, storage: InMemoryStore, wake: Answer, result: Answer = { text: '' }) {
-  const answer = (value: Answer) => {
-    if (value instanceof Error) throw value;
-    const parts =
-      'tool' in value
-        ? [
-            {
-              type: 'tool-call',
-              toolCallId: crypto.randomUUID(),
-              toolName: value.tool,
-              input: JSON.stringify(value.input),
-            },
-          ]
-        : [
-            { type: 'text-start', id: 't' },
-            { type: 'text-delta', id: 't', delta: value.text },
-            { type: 'text-end', id: 't' },
-          ];
-    return {
-      rawCall: { rawPrompt: null, rawSettings: {} },
-      warnings: [],
-      stream: convertArrayToReadableStream([
-        { type: 'stream-start', warnings: [] },
-        ...parts,
-        {
-          type: 'finish',
-          finishReason: 'tool' in value ? 'tool-calls' : 'stop',
-          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-        },
-      ] as any[]),
-    };
-  };
-  const model = new MockLanguageModelV2({
-    doStream: async ({ prompt }) => answer(prompt.at(-1)?.role === 'tool' ? result : wake),
-  });
-  return new Agent({
-    id,
-    name: id,
-    instructions: 'You work for the acme team.',
-    model,
-    maxRetries: 0,
-    memory: new MockMemory({ storage }),
-  });
-}
-
+// Every session's model is served over HTTP by aimock, scripted by model id: `<bot>-main` and `<bot>-thread`.
+const llm = new LLMock({ port: 0 });
 const storage = new InMemoryStore();
-const agents = {
-  wakesMain: scriptedAgent('wakes-main', storage, { tool: 'no_reply', input: { reason: 'nothing to add' } }),
-  wakesThread: scriptedAgent(
-    'wakes-thread',
-    storage,
-    { tool: 'reply', input: { text: 'fixed the callback' } },
-    { tool: 'no_reply', input: { reason: 'replied' } },
-  ),
-  quietMain: scriptedAgent('quiet-main', storage, { text: 'thinking out loud' }),
-  quietThread: scriptedAgent('quiet-thread', storage, { text: 'working on it' }),
-  brokenMain: scriptedAgent('broken-main', storage, { tool: 'no_reply', input: { reason: 'nothing to add' } }),
-  brokenThread: scriptedAgent('broken-thread', storage, new Error('the provider is down')),
-};
-
 const until = { timeout: 15_000, interval: 100 };
+let openai: ReturnType<typeof createOpenAI>;
 let mastra: Mastra;
 let board: Board;
 
-const asPerson = async (path: string, body: Record<string, unknown>) => {
+const agent = (id: string) =>
+  new Agent({
+    id,
+    name: id,
+    instructions: 'You work for the acme team.',
+    model: openai(id),
+    maxRetries: 0,
+    memory: new MockMemory({ storage }),
+  });
+
+const asAda = async (path: string, body: Record<string, unknown>) => {
   const response = await board.fetch(
     new Request(`http://localhost:4111/api/board${path}`, {
       method: 'POST',
@@ -103,32 +55,45 @@ beforeEach(() => {
 
 beforeAll(async () => {
   process.chdir(mkdtempSync(join(tmpdir(), 'mastra-bot-')));
+  await llm.start();
+  openai = createOpenAI({ apiKey: 'aimock-test-key', baseURL: `${llm.url.replace(/\/+$/, '')}/v1` });
+  const noReply = { toolCalls: [{ name: 'no_reply', arguments: '{"reason":"nothing to add"}' }] };
+  llm.on({ model: 'wakes-main' }, noReply);
+  llm.on(
+    { model: 'wakes-thread', hasToolResult: false },
+    { toolCalls: [{ name: 'reply', arguments: '{"text":"fixed the callback"}' }] },
+  );
+  llm.on({ model: 'wakes-thread', hasToolResult: true }, noReply);
+  llm.on({ model: /^quiet-/ }, { content: 'thinking out loud' });
+  llm.on({ model: 'broken-main' }, noReply);
+  llm.on({ model: 'broken-thread' }, { error: { message: 'the provider is down' }, status: 500 });
+
+  const agents = Object.fromEntries(
+    ['wakes', 'quiet', 'broken'].flatMap(bot => [`${bot}-main`, `${bot}-thread`]).map(id => [id, agent(id)]),
+  );
   mastra = new Mastra({
     storage,
     agents,
-    bots: {
-      wakes: new Bot({ agent: agents.wakesMain, threadAgent: agents.wakesThread }),
-      quiet: new Bot({ agent: agents.quietMain, threadAgent: agents.quietThread }),
-      broken: new Bot({ agent: agents.brokenMain, threadAgent: agents.brokenThread }),
-    },
+    bots: Object.fromEntries(
+      ['wakes', 'quiet', 'broken'].map(bot => [
+        bot,
+        new Bot({ agent: agents[`${bot}-main`]!, threadAgent: agents[`${bot}-thread`]! }),
+      ]),
+    ),
   });
-  board = (await mastra.getBoard())!;
-  // A bot with no stored cursor follows its channel from the board's head, so posts wait until each loop is reading.
-  const memory = (await storage.getStore('memory'))!;
-  await vi.waitFor(
-    async () =>
-      expect(
-        await Promise.all(['wakes', 'quiet', 'broken'].map(bot => memory.getThreadById({ threadId: `bot:${bot}` }))),
-      ).not.toContain(null),
-    until,
-  );
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  board = await mastra.getBoard();
+  await mastra.startWorkers();
+});
+
+afterAll(async () => {
+  await mastra.stopWorkers();
+  await llm.stop();
 });
 
 describe('Bot', () => {
   describe('what wakes a session', () => {
     it('a person’s post reaches the main session, under the name the person signed in with, spaces as dashes', async () => {
-      const { message } = await asPerson('/messages', { channel: 'wakes', text: 'the login page redirects twice' });
+      const { message } = await asAda('/messages', { channel: 'wakes', text: 'the login page redirects twice' });
 
       await vi.waitFor(
         async () =>
@@ -138,7 +103,7 @@ describe('Bot', () => {
     });
 
     it('a task a person adds starts its own task session, and the bot’s reply there reaches the main session', async () => {
-      const { task } = await asPerson('/tasks', { channel: 'wakes', text: 'fix the login redirect' });
+      const { task } = await asAda('/tasks', { channel: 'wakes', text: 'fix the login redirect' });
 
       await vi.waitFor(
         async () =>
@@ -157,10 +122,10 @@ describe('Bot', () => {
     });
 
     it('a person’s reply under a task reaches that task’s session; a reply under a plain message reaches nobody', async () => {
-      const { task } = await asPerson('/tasks', { channel: 'wakes', text: 'update the changelog' });
-      const plain = await asPerson('/messages', { channel: 'wakes', text: 'lunch at noon?' });
-      await asPerson('/messages', { re: plain.message.id, text: 'yes, the usual place' });
-      const reply = await asPerson('/messages', { re: task.id, text: 'mention the redirect fix too' });
+      const { task } = await asAda('/tasks', { channel: 'wakes', text: 'update the changelog' });
+      const plain = await asAda('/messages', { channel: 'wakes', text: 'lunch at noon?' });
+      await asAda('/messages', { re: plain.message.id, text: 'yes, the usual place' });
+      const reply = await asAda('/messages', { re: task.id, text: 'mention the redirect fix too' });
 
       await vi.waitFor(
         async () =>
@@ -172,11 +137,29 @@ describe('Bot', () => {
       expect(await session('bot:wakes')).not.toContain('yes, the usual place');
       expect(await session(`bot:wakes:${plain.message.id}`)).toBe('[]');
     });
+
+    it('a person’s reply under a canceled task reaches its session, which answers without reopening the task', async () => {
+      const { task } = await asAda('/tasks', { channel: 'wakes', text: 'archive the old builds' });
+      await vi.waitFor(
+        async () =>
+          expect((await board.thread(task.id, { limit: 1 })).message.labels).toEqual({ 'board.task': 'blocked' }),
+        until,
+      );
+      await asAda(`/tasks/${task.id}/cancel`, { reason: 'not needed' });
+      await asAda('/messages', { re: task.id, text: 'never mind, keep them' });
+
+      await vi.waitFor(async () => {
+        const { message, replies } = await board.thread(task.id);
+        expect(replies.filter(reply => reply.text === 'fixed the callback')).toHaveLength(2);
+        expect(message.labels).toEqual({ 'board.task': 'canceled' });
+      }, until);
+      expect(await session('bot:wakes')).not.toContain(`(${task.id}): turn failed`);
+    });
   });
 
   describe('one turn', () => {
     it('a main turn that ends without post_message or no_reply is nudged twice, then ends silent with its labels cleared', async () => {
-      const { message } = await asPerson('/messages', { channel: 'quiet', text: 'any update on the release?' });
+      const { message } = await asAda('/messages', { channel: 'quiet', text: 'any update on the release?' });
 
       await vi.waitFor(async () => {
         const { message: post } = await board.thread(message.id, { limit: 1 });
@@ -188,7 +171,7 @@ describe('Bot', () => {
     });
 
     it('a task turn that ends while its task is claimed leaves the task waiting for a reply', async () => {
-      const { task } = await asPerson('/tasks', { channel: 'quiet', text: 'draft the release notes' });
+      const { task } = await asAda('/tasks', { channel: 'quiet', text: 'draft the release notes' });
 
       await vi.waitFor(async () => {
         const { message } = await board.thread(task.id, { limit: 1 });
@@ -201,7 +184,7 @@ describe('Bot', () => {
     });
 
     it('a failed task turn reaches the main session as turn failed', async () => {
-      const { task } = await asPerson('/tasks', { channel: 'broken', text: 'rotate the api keys' });
+      const { task } = await asAda('/tasks', { channel: 'broken', text: 'rotate the api keys' });
 
       await vi.waitFor(
         async () =>
@@ -214,31 +197,49 @@ describe('Bot', () => {
   });
 
   describe('bots added at runtime', () => {
-    const restartAgents = () => ({
-      wakesMain: scriptedAgent('wakes-main', storage, { tool: 'no_reply', input: { reason: 'nothing to add' } }),
-      wakesThread: scriptedAgent('wakes-thread', storage, { tool: 'no_reply', input: { reason: 'nothing to add' } }),
-    });
     const restarted: Mastra[] = [];
     afterAll(async () => {
       for (const instance of restarted) await instance.stopWorkers();
     });
 
-    it('is stored and registered again at start, and a bot from code with the same id wins', async () => {
+    it('answers at once, is registered again at the next start, and a bot from code with the same id wins', async () => {
       await mastra.addBot({ id: 'support', agent: 'wakes-main', threadAgent: 'wakes-thread' });
-      expect(mastra.getBot('support').agent).toBe(agents.wakesMain);
+      const { message } = await asAda('/messages', { channel: 'support', text: 'is the status page up?' });
+      await vi.waitFor(
+        async () =>
+          expect(await session('bot:support')).toContain(`[${message.id}] Ада-Lovelace: is the status page up?`),
+        until,
+      );
+      await mastra.stopWorkers();
 
-      const fromStorage = new Mastra({ storage, agents: restartAgents() });
+      const fromStorage = new Mastra({
+        storage,
+        agents: { main: agent('wakes-main'), thread: agent('wakes-thread') },
+        bots: {},
+      });
       restarted.push(fromStorage);
       await fromStorage.startWorkers();
-      expect(Object.keys(fromStorage.listBots())).toEqual(['support']);
       expect(fromStorage.getBot('support').threadAgent.id).toBe('wakes-thread');
+      await fromStorage.stopWorkers();
 
-      const inCode = restartAgents();
-      const codeBot = new Bot({ agent: inCode.wakesThread, threadAgent: inCode.wakesMain });
-      const fromCode = new Mastra({ storage, agents: inCode, bots: { support: codeBot } });
+      const codeBot = new Bot({ agent: agent('wakes-thread'), threadAgent: agent('wakes-main') });
+      const fromCode = new Mastra({
+        storage,
+        agents: { main: agent('wakes-main'), thread: agent('wakes-thread') },
+        bots: { support: codeBot },
+      });
       restarted.push(fromCode);
       await fromCode.startWorkers();
       expect(fromCode.getBot('support')).toBe(codeBot);
+    });
+
+    it('a stored bot whose agent is gone is skipped, and the rest still start', async () => {
+      const fromStorage = new Mastra({ storage, agents: { main: agent('wakes-main') }, bots: {} });
+      restarted.push(fromStorage);
+
+      await fromStorage.startWorkers();
+
+      expect(fromStorage.listBots()).toEqual({});
     });
   });
 });

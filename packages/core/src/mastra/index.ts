@@ -1191,6 +1191,7 @@ export class Mastra<
   #memoriesInUsePruneAt = 64;
   #knowledge: TKnowledge;
   #bots: TBots;
+  #botsConfigured = false;
   #board?: Promise<Board>;
   #workspace?: Workspace;
   #workspaces: Record<string, RegisteredWorkspace> = {};
@@ -2391,6 +2392,30 @@ export class Mastra<
     }
 
     if (config?.bots) {
+      // Mounted for an app with `bots`, even `{}`, so bots added at runtime or loaded from storage are served too.
+      this.#botsConfigured = true;
+      this.#server = {
+        ...this.#server,
+        apiRoutes: [
+          ...(this.#server?.apiRoutes ?? []),
+          {
+            path: `${this.#server?.apiPrefix ?? '/api'}/board/*`,
+            method: 'ALL',
+            _mastraInternal: true,
+            createHandler:
+              async ({ mastra }) =>
+              async c => {
+                const user =
+                  c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ??
+                  (mastra.getServer()?.auth || mastra.getStudio()?.auth ? undefined : { id: 'user' });
+                if (!user) return c.json({ error: 'Unauthorized' }, 401);
+                const headers = new Headers(c.req.raw.headers);
+                headers.set('x-mastra-user', encodeURIComponent(JSON.stringify(user)));
+                return (await mastra.getBoard()).fetch(new Request(c.req.raw, { headers }));
+              },
+          },
+        ],
+      };
       Object.entries(config.bots).forEach(([key, bot]) => {
         if (bot != null) {
           this.#registerBot(bot, key);
@@ -6358,9 +6383,18 @@ export class Mastra<
 
   /**
    * Adds a bot at runtime from the ids of its two agents, and stores it so it is registered again
-   * at start. A bot defined in code wins over a stored one with the same id.
+   * at start. A bot defined in code wins over a stored one with the same id. Needs `bots` in the config.
    */
   public async addBot({ id, agent, threadAgent }: { id: string; agent: string; threadAgent: string }): Promise<void> {
+    if (!this.#botsConfigured) {
+      throw new MastraError({
+        id: 'MASTRA_ADD_BOT_NOT_CONFIGURED',
+        domain: ErrorDomain.MASTRA,
+        category: ErrorCategory.USER,
+        text: 'Set `bots` in the Mastra config, `{}` for none, to add bots at runtime',
+        details: { status: 400, botId: id },
+      });
+    }
     if (this.#bots[id]) {
       throw new MastraError({
         id: 'MASTRA_ADD_BOT_DUPLICATE_KEY',
@@ -6378,69 +6412,45 @@ export class Mastra<
       }));
     await memory.updateThreadMetadata({ id: 'bots', update: () => ({ [id]: { agent, threadAgent } }) });
     this.#registerBot(bot, id);
+    if (this.#workersStarted) await bot.start(id);
   }
 
-  /** The board every bot posts on, created with the first bot. */
-  public getBoard(): Promise<Board> | undefined {
+  /** The board every bot posts on, created on first use. */
+  public getBoard(): Promise<Board> {
+    const storage = this.#storage;
+    const apiPrefix = this.#server?.apiPrefix ?? '/api';
+    this.#board ??= import('@vercel/board').then(async ({ board }) => {
+      const files = new Map<string, { data: Uint8Array; contentType: string }>();
+      return board({
+        backend:
+          storage && 'pool' in storage
+            ? (await import('@vercel/board/backend-postgres')).postgres({
+                pool: storage.pool as PostgresOptions['pool'],
+                autoMigrate: true,
+                blob: {
+                  put: async (key, data, contentType) => void files.set(key, { data, contentType }),
+                  get: async key => files.get(key) ?? null,
+                },
+              })
+            : (await import('@vercel/board/backend-local')).local(),
+        url: `http://${this.#server?.host ?? 'localhost'}:${this.#server?.port ?? 4111}${apiPrefix}/board`,
+        basePath: `${apiPrefix}/board`,
+        authenticate: ({ headers }) => {
+          const user = JSON.parse(decodeURIComponent(headers.get('x-mastra-user')!));
+          return {
+            id: `mastra:user:${user.id}`,
+            kind: 'person',
+            handle: (user.name ?? user.id).replace(/\s+/g, '-'),
+          };
+        },
+      });
+    });
     return this.#board;
   }
 
   #registerBot(bot: Bot, id: string): void {
     (this.#bots as Record<string, Bot>)[id] = bot;
-    if (!this.#board) {
-      const storage = this.#storage;
-      const apiPrefix = this.#server?.apiPrefix ?? '/api';
-      const files = new Map<string, { data: Uint8Array; contentType: string }>();
-      this.#board = import('@vercel/board').then(async ({ board }) =>
-        board({
-          backend:
-            storage && 'pool' in storage
-              ? (await import('@vercel/board/backend-postgres')).postgres({
-                  pool: storage.pool as PostgresOptions['pool'],
-                  autoMigrate: true,
-                  blob: {
-                    put: async (key, data, contentType) => void files.set(key, { data, contentType }),
-                    get: async key => files.get(key) ?? null,
-                  },
-                })
-              : (await import('@vercel/board/backend-local')).local(),
-          url: `http://${this.#server?.host ?? 'localhost'}:${this.#server?.port ?? 4111}${apiPrefix}/board`,
-          basePath: `${apiPrefix}/board`,
-          authenticate: ({ headers }) => {
-            const user = JSON.parse(decodeURIComponent(headers.get('x-mastra-user')!));
-            return {
-              id: `mastra:user:${user.id}`,
-              kind: 'person',
-              handle: (user.name ?? user.id).replace(/\s+/g, '-'),
-            };
-          },
-        }),
-      );
-      this.#server = {
-        ...this.#server,
-        apiRoutes: [
-          ...(this.#server?.apiRoutes ?? []),
-          {
-            path: `${apiPrefix}/board/*`,
-            method: 'ALL',
-            _mastraInternal: true,
-            createHandler: async ({ mastra }) => {
-              const board = (await mastra.getBoard())!;
-              return c => {
-                const user =
-                  c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ??
-                  (mastra.getServer()?.auth || mastra.getStudio()?.auth ? undefined : { id: 'user' });
-                if (!user) return c.json({ error: 'Unauthorized' }, 401);
-                const headers = new Headers(c.req.raw.headers);
-                headers.set('x-mastra-user', encodeURIComponent(JSON.stringify(user)));
-                return board.fetch(new Request(c.req.raw, { headers }));
-              };
-            },
-          },
-        ],
-      };
-    }
-    void bot.__registerMastra(this, id).catch(error => this.#logger?.error(`Bot ${id} stopped`, { error }));
+    bot.__registerMastra(this);
   }
 
   /**
@@ -8521,17 +8531,28 @@ export class Mastra<
     // Rehydrate persisted workflow definitions (after storage.init() above).
     if (this.#storage) {
       await this.#loadDynamicWorkflows();
-      const { metadata } = (await (await this.#storage.getStore('memory'))?.getThreadById({ threadId: 'bots' })) ?? {};
+    }
+
+    if (!name && this.#botsConfigured) {
+      const { metadata } = (await (await this.#storage?.getStore('memory'))?.getThreadById({ threadId: 'bots' })) ?? {};
       for (const [id, { agent, threadAgent }] of Object.entries(
         (metadata ?? {}) as Record<string, { agent: string; threadAgent: string }>,
       )) {
-        if (!(this.#bots as Record<string, Bot>)[id]) {
+        if ((this.#bots as Record<string, Bot>)[id]) continue;
+        try {
           this.#registerBot(
             new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }),
             id,
           );
+        } catch (error) {
+          this.#logger?.error(`Stored bot ${id} was skipped: its agent is not registered`, { error });
         }
       }
+      await Promise.all(
+        Object.entries(this.#bots).map(([id, bot]) =>
+          bot.start(id).catch(error => this.#logger?.error(`Bot ${id} did not start`, { error })),
+        ),
+      );
     }
 
     // When explicitly starting the backgroundTasks worker (e.g.
@@ -8802,6 +8823,7 @@ export class Mastra<
     // teardown still set their request flags, so a later startWorkers() can
     // honor them, but they must not resurrect workers behind a stopped instance.
     this.#workersStarted = false;
+    await Promise.all(Object.values(this.#bots).map(bot => bot.stop()));
     // Released first, so another instance can lead recovery while this one drains.
     this.#stopWorkflowRecoveryLoop?.();
     await this.#releaseRecoveryLeader();

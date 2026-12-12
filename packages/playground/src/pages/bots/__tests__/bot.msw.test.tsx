@@ -6,7 +6,18 @@ import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import Bot from '../bot';
-import { awaitingTask, byAda, me, message, page, summary, tasks, tasksInEveryState, thread } from './fixtures/bots';
+import {
+  awaitingTask,
+  byAda,
+  byBen,
+  me,
+  message,
+  page,
+  summary,
+  tasks,
+  tasksInEveryState,
+  thread,
+} from './fixtures/bots';
 import { Link } from '@/lib/link';
 import { stubLinkPaths } from '@/test/link-provider';
 import { server } from '@/test/msw-server';
@@ -47,13 +58,11 @@ const renderPage = (entry = '/bots/general') =>
   );
 
 const card = async (text: string) =>
-  (await screen.findByRole('button', { name: `Open the thread of ${text}` })).closest<HTMLElement>(
-    '[data-slot="message"]',
-  ) ?? document.body;
+  (await screen.findByRole('link', { name: `Open the thread of ${text}` })).parentElement ?? document.body;
 
 describe('Bot page', () => {
   describe('when the channel has a post by the viewer and an answer by the bot', () => {
-    it("puts the viewer's own post on the right and the bot's answer under its name", async () => {
+    it("puts the viewer's own post on the right and the bot's answer on the left, neither with a name", async () => {
       serveBoard(
         page([
           summary(message('40', { ...byAda, text: 'what is 6 times 7?' })),
@@ -66,7 +75,18 @@ describe('Bot page', () => {
       const answer = screen.getByText('6 × 7 = 42.').closest<HTMLElement>('[data-slot="message"]');
       expect(own?.getAttribute('data-from')).toBe('user');
       expect(answer?.getAttribute('data-from')).toBe('assistant');
-      expect(within(answer ?? document.body).getByText('general')).not.toBeNull();
+      expect(within(answer ?? document.body).queryByText('general')).toBeNull();
+      expect(screen.queryByText('ada')).toBeNull();
+    });
+  });
+
+  describe('when another person posted in the channel', () => {
+    it("shows that person's name on their message", async () => {
+      serveBoard(page([summary(message('42', { ...byBen, text: 'the deploy is green' }))]));
+      renderPage();
+
+      const theirs = (await screen.findByText('the deploy is green')).closest<HTMLElement>('[data-slot="message"]');
+      expect(within(theirs ?? document.body).getByText('ben')).not.toBeNull();
     });
   });
 
@@ -92,6 +112,35 @@ describe('Bot page', () => {
       expect(awaiting.getByRole('button', { name: 'Mark done' })).not.toBeNull();
       expect(within(await card('ship the release')).getByText('Released 1.2.0.')).not.toBeNull();
       expect(screen.getAllByRole('button', { name: 'Mark done' })).toHaveLength(1);
+    });
+  });
+
+  describe('when Mark done is pressed twice on a card before the first settles', () => {
+    it('completes the task once', async () => {
+      serveBoard(tasksInEveryState);
+      const completed = vi.fn<() => void>();
+      const { promise: settle, resolve } = Promise.withResolvers<void>();
+      server.use(
+        http.post(`${board}/tasks/52/unblock`, () => HttpResponse.json({ task: awaitingTask })),
+        http.post(`${board}/tasks/52/claim`, () =>
+          HttpResponse.json({ claim: { epoch: 2, token: 'tok', until: '2026-12-12T13:00:00.000Z' } }),
+        ),
+        http.post(`${board}/tasks/52/complete`, async () => {
+          completed();
+          await settle;
+          return HttpResponse.json({ task: awaitingTask });
+        }),
+      );
+      renderPage();
+
+      const markDone = within(await card(awaitingTask.text)).getByRole('button', { name: 'Mark done' });
+      fireEvent.click(markDone);
+      await waitFor(() => expect(completed).toHaveBeenCalled());
+      fireEvent.click(markDone);
+      resolve();
+
+      await waitFor(() => expect(markDone.getAttribute('aria-busy')).toBeNull());
+      expect(completed).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -128,7 +177,7 @@ describe('Bot page', () => {
       serveBoard(tasksInEveryState);
       renderPage();
 
-      fireEvent.click(await screen.findByRole('button', { name: `Open the thread of ${awaitingTask.text}` }));
+      fireEvent.click(await screen.findByRole('link', { name: `Open the thread of ${awaitingTask.text}` }));
 
       await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/bots/general/tasks/52'));
     });
@@ -161,7 +210,7 @@ describe('Bot page', () => {
   });
 
   describe('when the main session is running', () => {
-    it('shows Stop in the header, which stops the main session', async () => {
+    it('turns send into Stop, which stops the main session', async () => {
       serveBoard(page([summary(message('40', { ...byAda, text: 'hi', labels: { working: 'true', typing: 'true' } }))]));
       const aborted = vi.fn<(body: unknown) => void>();
       server.use(
@@ -190,11 +239,11 @@ describe('Bot page', () => {
   });
 
   describe('when the channel is empty', () => {
-    it('says there are no messages yet', async () => {
+    it("greets with the bot's name over the composer", async () => {
       serveBoard(page([]));
       renderPage();
 
-      expect(await screen.findByText('No messages yet')).not.toBeNull();
+      expect(await screen.findByRole('heading', { name: 'What can general do for you today?' })).not.toBeNull();
     });
   });
 
@@ -213,7 +262,15 @@ describe('Bot page', () => {
   });
 
   describe('when the address is the Tasks list', () => {
-    it('lists the tasks and adds one a person wrote', async () => {
+    it('lists the newest task first', async () => {
+      serveBoard(tasksInEveryState);
+      renderPage('/bots/general/tasks');
+
+      const rows = within(await screen.findByRole('navigation', { name: 'Tasks' })).getAllByRole('button');
+      expect(rows.map(row => row.textContent?.split(' ')[0])).toEqual(['ship', 'check', 'the', 'update', 'rotate']);
+    });
+
+    it('adds a task a person wrote', async () => {
       serveBoard(tasksInEveryState);
       const created = vi.fn<(body: unknown) => void>();
       server.use(
@@ -224,9 +281,7 @@ describe('Bot page', () => {
       );
       renderPage('/bots/general/tasks');
 
-      const list = await screen.findByRole('navigation', { name: 'Tasks' });
-      expect(within(list).getAllByRole('button')).toHaveLength(5);
-      const field = screen.getByRole('textbox', { name: 'Add a task' });
+      const field = await screen.findByRole('textbox', { name: 'Add a task' });
       fireEvent.change(field, { target: { value: 'rename the bucket' } });
       fireEvent.submit(field);
 

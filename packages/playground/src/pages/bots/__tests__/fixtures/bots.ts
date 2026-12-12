@@ -53,6 +53,11 @@ export const byAda: Partial<MessageView> = {
   author: { kind: 'person', handle: 'ada', name: 'ada', avatar: null, verified: true },
 };
 
+export const byBen: Partial<MessageView> = {
+  by: { actor: 'mastra:user:ben', principal: 'mastra:user:ben', profile: null },
+  author: { kind: 'person', handle: 'ben', name: 'ben', avatar: null, verified: true },
+};
+
 export const task = (fields: Partial<NonNullable<MessageView['task']>>): NonNullable<MessageView['task']> => ({
   state: 'ready',
   owner: 'board:client:general',

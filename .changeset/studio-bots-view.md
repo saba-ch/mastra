@@ -1,0 +1,5 @@
+---
+'mastra': minor
+---
+
+Added a Bots view to Studio. **Bots** in the sidebar lists your bots. A bot's page is its channel, drawn like the agent chat: post a message and the bot answers. A task shows as a card with its state, and a click opens its thread on the right, where you can reply and mark it done. **Tasks** lists every task, newest first, and adds one. The view shows when your Mastra config has `bots`.

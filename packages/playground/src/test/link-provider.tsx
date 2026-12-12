@@ -77,7 +77,7 @@ const paths: Record<string, (...args: any[]) => string> = {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components -- test helper co-located with the provider.
-export const stubLinkPaths = paths as LinkComponentProviderProps['paths'];
+export const stubLinkPaths = paths as NonNullable<LinkComponentProviderProps['paths']>;
 
 /** Wraps children in a `LinkComponentProvider` backed by {@link StubLink}. */
 export function TestLinkProvider({
@@ -87,7 +87,7 @@ export function TestLinkProvider({
 }: {
   children: ReactNode;
   /** Overrides individual paths, e.g. `() => ''` to simulate an app without that route. */
-  paths?: Partial<LinkComponentProviderProps['paths']>;
+  paths?: Partial<NonNullable<LinkComponentProviderProps['paths']>>;
   /** Where the app navigates to; spy on it to assert a route a button opens. */
   navigate?: LinkComponentProviderProps['navigate'];
 }) {

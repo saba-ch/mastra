@@ -90,6 +90,27 @@ describe('LinkComponentProvider', () => {
       expect(navigate).toHaveBeenCalledWith('/agents/a1');
     });
   });
+  describe('when paths are left out', () => {
+    it('renders an href it is given through the injected Link, and Studio paths stay empty', () => {
+      const TaskEntry = () => {
+        const { Link, paths } = useLinkComponent();
+        return (
+          <>
+            <Link href="/tasks/52">Task 52</Link>
+            <span>{paths.agentLink('a1') || 'no agent path'}</span>
+          </>
+        );
+      };
+      render(
+        <LinkComponentProvider Link={RouterLink} navigate={vi.fn()}>
+          <TaskEntry />
+        </LinkComponentProvider>,
+      );
+
+      expect(screen.getByRole('link', { name: 'Task 52' }).getAttribute('href')).toBe('/tasks/52');
+      expect(screen.getByText('no agent path')).toBeTruthy();
+    });
+  });
 });
 
 describe('useLinkComponent', () => {

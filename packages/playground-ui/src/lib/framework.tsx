@@ -57,11 +57,11 @@ export type LinkComponentPaths = {
   traceLink: (traceId: string, spanId?: string) => string;
 };
 
-const LinkComponentContext = createContext<{
+const defaults: {
   Link: LinkComponent;
   navigate: (path: string) => void;
   paths: LinkComponentPaths;
-}>({
+} = {
   // Without a provider, a link is a plain anchor: a host outside Studio still shows the links its parts were
   // given an href for, while the Studio routes (`paths`) stay empty, so the parts that build them show text.
   Link: forwardRef<HTMLAnchorElement, LinkComponentProps>(function DefaultLink(props, ref) {
@@ -107,16 +107,24 @@ const LinkComponentContext = createContext<{
     experimentItemLink: () => '',
     traceLink: () => '',
   },
-});
+};
+
+const LinkComponentContext = createContext(defaults);
 
 export interface LinkComponentProviderProps {
   children: React.ReactNode;
   Link: LinkComponent;
   navigate: (path: string) => void;
-  paths: LinkComponentPaths;
+  /** Studio's routes. A host outside Studio leaves them out, and the parts that build them show text. */
+  paths?: LinkComponentPaths;
 }
 
-export const LinkComponentProvider = ({ children, Link, navigate, paths }: LinkComponentProviderProps) => {
+export const LinkComponentProvider = ({
+  children,
+  Link,
+  navigate,
+  paths = defaults.paths,
+}: LinkComponentProviderProps) => {
   return <LinkComponentContext.Provider value={{ Link, navigate, paths }}>{children}</LinkComponentContext.Provider>;
 };
 

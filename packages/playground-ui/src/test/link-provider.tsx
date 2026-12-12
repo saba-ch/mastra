@@ -4,7 +4,7 @@ import { forwardRef } from 'react';
 // Gate typechecks this file against the base branch (see `paths` below), and
 // `@/exports` keeps exposing the provider wherever its implementation lives.
 import { LinkComponentProvider } from '@/lib/framework';
-import type { LinkComponentProviderProps } from '@/lib/framework';
+import type { LinkComponentPaths, LinkComponentProviderProps } from '@/lib/framework';
 
 /**
  * Anchor stub for tests that render components which route through the framework
@@ -76,7 +76,7 @@ const paths: Record<string, (...args: any[]) => string> = {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components -- test helper co-located with the provider.
-export const stubLinkPaths = paths as LinkComponentProviderProps['paths'];
+export const stubLinkPaths = paths as LinkComponentPaths;
 
 /** Wraps children in a `LinkComponentProvider` backed by {@link StubLink}. */
 export function TestLinkProvider({
@@ -86,7 +86,7 @@ export function TestLinkProvider({
 }: {
   children: ReactNode;
   /** Overrides individual paths, e.g. `() => ''` to simulate an app without that route. */
-  paths?: Partial<LinkComponentProviderProps['paths']>;
+  paths?: Partial<LinkComponentPaths>;
   /** Where the app navigates to; spy on it to assert a route a button opens. */
   navigate?: LinkComponentProviderProps['navigate'];
 }) {

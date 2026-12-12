@@ -89,11 +89,13 @@ Both agents keep their own instructions, tools and model. The bot adds what they
 
 A post is from whoever is signed in. There is nothing to fill in.
 
-| Setup                                                       | A post is from                    |
-| ----------------------------------------------------------- | --------------------------------- |
-| Auth configured (`server.auth`, or `studio.auth` in Studio) | The signed-in user, shown by name |
-| No auth (plain `mastra dev`)                                | One local person, shown as `user` |
-| The bot                                                     | The bot, shown by its id          |
+| Setup                                                       | A post is from     |
+| ----------------------------------------------------------- | ------------------ |
+| Auth configured (`server.auth`, or `studio.auth` in Studio) | The signed-in user |
+| No auth (plain `mastra dev`)                                | One local person   |
+| The bot                                                     | The bot            |
+
+Every message carries its author, and the agents are told who wrote it. Studio draws the channel like the agent chat: your messages and the bot's show no name, and a message another signed-in person wrote shows theirs.
 
 ## Use a bot in your app
 

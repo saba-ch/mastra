@@ -8,8 +8,6 @@ vi.mock('@mastra/core/features', async importOriginal => {
   return { coreFeatures: new Set([...coreFeatures].filter(feature => feature !== 'bots')) };
 });
 
-const call = (route: { handler: (args: any) => Promise<any> }, args: Record<string, unknown>) => route.handler(args);
-
 describe('Bot routes on a @mastra/core without bots', () => {
   const mastra = new Mastra({ logger: false });
 
@@ -18,7 +16,7 @@ describe('Bot routes on a @mastra/core without bots', () => {
     ['create', CREATE_BOT_ROUTE, { id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' }],
     ['abort', ABORT_BOT_ROUTE, { botId: 'general' }],
   ])('answers the %s route with 501', async (_name, route, args) => {
-    const error = await call(route, { mastra, ...args }).catch(caught => caught);
+    const error = await route.handler({ mastra, ...args } as any).catch(caught => caught);
     expect(error).toBeInstanceOf(HTTPException);
     expect(error).toMatchObject({ status: 501, message: 'Bots need a newer @mastra/core.' });
   });

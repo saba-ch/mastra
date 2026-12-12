@@ -6,7 +6,7 @@ import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstac
 
 import { useMastraClient } from '../mastra-client-context';
 
-type Pending = { id: string; text: string; taskId?: string; failed: boolean };
+export type Pending = { id: string; text: string; taskId?: string; failed: boolean };
 
 /** What a page holds of one bot's channel, in the query cache under `['bot', botId]`. */
 type Board = {
@@ -14,8 +14,6 @@ type Board = {
   threads: Record<string, ThreadSummaryView>;
   pending: Pending[];
 };
-
-const empty: Board = { messages: {}, threads: {}, pending: [] };
 
 const addMessages = (board: Board, views: MessageView[]): Board => {
   const messages = { ...board.messages };
@@ -125,7 +123,7 @@ export const useBotChat = ({
       }
       return queryClient.getQueryData<Board>(key)!;
     },
-    initialData: empty,
+    initialData: { messages: {}, threads: {}, pending: [] },
     enabled: cursor !== undefined,
   });
 
@@ -155,6 +153,13 @@ export const useBotChat = ({
 
   const board = feed.data;
   const snapshot = taskId ? thread : posts;
+  const pages = posts.data?.pages ?? [];
+  const boundary = pages.at(-1)?.older
+    ? pages
+        .flatMap(page => page.threads)
+        .map(listed => (listed.last ?? listed.message).createdAt)
+        .toSorted()[0]
+    : undefined;
 
   const replies: Record<string, MessageView[]> = {};
   for (const message of Object.values(board.messages).toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)))
@@ -175,6 +180,7 @@ export const useBotChat = ({
       ? (replies[taskId] ?? [])
       : Object.values(threads)
           .map(listed => listed.message)
+          .filter(root => !boundary || root.createdAt >= boundary)
           .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
     message: taskId ? board.messages[taskId] : undefined,
     pending: board.pending.filter(held => held.taskId === taskId),

@@ -171,20 +171,29 @@ describe('useBotChat', () => {
     expect(result.current.messages.map(shown => shown.text)).toEqual(['the login page redirects twice']);
   });
 
-  it('loads the page before by the board’s `older`, oldest first', async () => {
+  it('shows the channel in post order from the oldest page’s boundary, so Load earlier only adds above', async () => {
     serveBoard({
       pages: {
-        '': { threads: [thread(message('60'))], older: '59.59' },
-        '59.59': { threads: [thread(message('40'))], older: null },
+        '': {
+          threads: [
+            thread(message('60')),
+            thread(message('65')),
+            thread(message('40'), 1, message('70', { re: '40' })),
+          ],
+          older: '60.60',
+        },
+        '60.60': { threads: [thread(message('30')), thread(message('50'))], older: null },
       },
     });
     const { wrapper } = makeWrapper();
     const { result } = renderHook(() => useBotChat({ botId: 'general' }), { wrapper });
     await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+    expect(result.current.messages.map(shown => shown.id)).toEqual(['60', '65']);
+    expect(result.current.threads['40']).toMatchObject({ replies: 1, last: { id: '70' } });
 
     await act(() => result.current.fetchNextPage());
 
-    await waitFor(() => expect(result.current.messages.map(shown => shown.id)).toEqual(['40', '60']));
+    await waitFor(() => expect(result.current.messages.map(shown => shown.id)).toEqual(['30', '40', '50', '60', '65']));
     expect(result.current.hasNextPage).toBe(false);
   });
 

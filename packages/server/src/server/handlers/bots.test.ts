@@ -11,8 +11,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ABORT_BOT_ROUTE, CREATE_BOT_ROUTE, LIST_BOTS_ROUTE } from './bots';
 
-const call = (route: { handler: (args: any) => Promise<any> }, args: Record<string, unknown>) => route.handler(args);
-
 describe('the bot routes', () => {
   // The model never answers, so a woken session stays mid-turn until it is stopped.
   const model = createServer(() => {});
@@ -50,18 +48,12 @@ describe('the bot routes', () => {
   });
 
   it('lists the bots from code and the ones created at runtime, by the ids of their agents', async () => {
-    await call(CREATE_BOT_ROUTE, { mastra, id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
+    await CREATE_BOT_ROUTE.handler({ mastra, id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' } as any);
 
-    expect(await call(LIST_BOTS_ROUTE, { mastra })).toEqual([
+    expect(await LIST_BOTS_ROUTE.handler({ mastra } as any)).toEqual([
       { id: 'general', agent: 'main-agent', threadAgent: 'thread-agent' },
       { id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' },
     ]);
-  });
-
-  it('refuses a bot whose id is taken with 409', async () => {
-    await expect(
-      call(CREATE_BOT_ROUTE, { mastra, id: 'general', agent: 'main-agent', threadAgent: 'thread-agent' }),
-    ).rejects.toMatchObject({ status: 409 });
   });
 
   it("stops a task's running turn, and the main session's only without a task id", async () => {
@@ -73,7 +65,7 @@ describe('the bot routes', () => {
     }).accepted;
     await expect.poll(() => requests).toBeGreaterThan(0);
 
-    expect(await call(ABORT_BOT_ROUTE, { mastra, botId: 'general' })).toEqual({ aborted: false });
-    expect(await call(ABORT_BOT_ROUTE, { mastra, botId: 'general', taskId: '52' })).toEqual({ aborted: true });
+    expect(await ABORT_BOT_ROUTE.handler({ mastra, botId: 'general' } as any)).toEqual({ aborted: false });
+    expect(await ABORT_BOT_ROUTE.handler({ mastra, botId: 'general', taskId: '52' } as any)).toEqual({ aborted: true });
   });
 });

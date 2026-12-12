@@ -1,6 +1,6 @@
 import type { BoardEventView, Me, MessageView, TaskClaim, TasksPage, ThreadsPage, ThreadView } from '@mastra/core/bot';
 import type { ClientOptions } from '../types';
-import { isTerminalHttpError } from '../utils';
+import { isTerminalReconnectError } from '../utils';
 import { createSseJsonTransform } from '../utils/stream-transforms';
 
 import { BaseResource } from './base';
@@ -56,7 +56,7 @@ export class Bot extends BaseResource {
         }
       } catch (error) {
         if (signal?.aborted) return;
-        if (isTerminalHttpError(error)) throw error;
+        if (isTerminalReconnectError(error)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
         delay = Math.min(delay * 2, 30_000);
       }

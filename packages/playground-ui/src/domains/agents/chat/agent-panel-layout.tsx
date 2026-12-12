@@ -16,6 +16,8 @@ export interface AgentPanelLayoutProps {
   rightSlot?: ReactNode;
   leftDrawerLabel?: string;
   rightDrawerLabel?: string;
+  /** Makes `rightSlot` the panel's own state: on mobile its drawer opens whenever it is set, and closing it calls this. */
+  onRightClose?: () => void;
   browserOverlay?: ReactNode;
   isMemoryTimelineOpen?: boolean;
   registerThreadsPanel?: (handle: CollapsiblePanelHandle | null, hasSavedLayout: boolean) => void;
@@ -28,6 +30,7 @@ export function AgentPanelLayout({
   rightSlot,
   leftDrawerLabel = 'Open left panel',
   rightDrawerLabel = 'Open right panel',
+  onRightClose,
   browserOverlay,
   isMemoryTimelineOpen = false,
   registerThreadsPanel,
@@ -65,7 +68,14 @@ export function AgentPanelLayout({
           </PanelDrawer>
         )}
         {rightSlot && (
-          <PanelDrawer direction="right" label={rightDrawerLabel}>
+          <PanelDrawer
+            direction="right"
+            label={rightDrawerLabel}
+            open={onRightClose && true}
+            onOpenChange={open => {
+              if (!open) onRightClose?.();
+            }}
+          >
             {rightSlot}
           </PanelDrawer>
         )}

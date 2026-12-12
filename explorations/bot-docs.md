@@ -160,10 +160,10 @@ export function Tasks() {
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useBotChat({ botId })`         | The channel: `messages`, `pending`, `threads` (reply count and last reply per message), `me`, `sendMessage`, `isRunning`, `typing`, `cancelRun`, `isLoading`, `error`, `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` |
 | `useBotChat({ botId, taskId })` | One task's thread: `message` (the task's own message), `messages` (its replies), `pending`, `me`, `sendMessage`, `isRunning`, `typing`, `cancelRun`, `completeTask()`, `isLoading`, `error`                                 |
-| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                                                                         |
+| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)` (a promise)                                                                                                                             |
 | `useBots()`                     | `data` (the bots)                                                                                                                                                                                                           |
 
-`useBotChat` follows `useChat`. The channel's `messages` are in post order. Its pages come by latest activity, so it shows only what was posted since the oldest loaded page begins, and **Load earlier** (`fetchNextPage`) only ever adds above; a task that is older but still active is in the Tasks list until then. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
+`useBotChat` follows `useChat`. The channel's `messages` are in post order. Its pages come by latest activity, so it shows only what was posted since the oldest loaded page begins, and loading earlier messages (`fetchNextPage`) only ever adds above; a task that is older but still active is in the Tasks list until then. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
 
 Mark done, from the thread's `completeTask()` or `useBotTasks`'s `completeTask(taskId)`, completes the task with the note its agent proposed it with, the note the task's message shows.
 
@@ -202,10 +202,9 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 
 **Bots** in the sidebar lists your bots. A bot's page has:
 
-- **The channel** in the centre: messages with their author, your own on the right, task cards in the flow of messages, and the composer at the bottom.
-- **A task's thread** in a panel on the right when you click a task card or a task in the Tasks list: the task with its state and **Mark done** when it is ready, as on the card, then its messages and its own composer.
-- **Tasks**, in the same panel: every task with its state, and **Add task**.
-- **Working** and **Stop** in the header while the bot is running a turn, and in the thread panel while a task's agent is.
+- **The channel** in the centre, drawn like the agent chat: the bot's answers on the left, your messages on the right, task cards in the flow of messages, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
+- **A task's thread** in a panel on the right when you click a task card or a task in the Tasks list: the task with its state and **Mark done** when it is ready, as on the card, then its messages and its own composer, with **Stop** while the task's agent runs.
+- **Tasks**, in the same panel: every task with its state, newest first, and **Add task**.
 - **Traces**, a link to the traces of the agent behind the channel or the thread.
 
 ## Create a bot at runtime

@@ -51,6 +51,7 @@ export class Bot extends BaseResource {
             yield read.value;
           }
         } finally {
+          // A stream that failed rejects its cancel with the same error, which the catch below already handles.
           void reader.cancel().catch(() => {});
         }
       } catch (error) {

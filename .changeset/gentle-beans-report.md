@@ -1,11 +1,5 @@
 ---
 '@mastra/client-js': minor
-'@mastra/server-adapters-test-suite': patch
-'@mastra/hono': patch
-'@mastra/react': patch
-'@mastra/server': patch
-'@mastra/core': patch
-'mastra': patch
 ---
 
 Added `client.getBot(id)` for a bot's channel, with `client.listBots()` and `client.createBot(...)`. A page loads a snapshot, then follows the feed from its cursor; the feed reconnects from the last event by itself.

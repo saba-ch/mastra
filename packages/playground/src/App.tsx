@@ -41,6 +41,8 @@ import AgentSession from './pages/agents/agent/session';
 import AgentThread from './pages/agents/agent/thread';
 import AgentPlayground from './pages/agents/agent-playground';
 import AgentTraces from './pages/agents/agent-traces';
+import Bots from './pages/bots';
+import Bot from './pages/bots/bot';
 import CmsAgentAgentsPage from './pages/cms/agents/agents';
 import { CreateLayoutWrapper } from './pages/cms/agents/create-layout';
 import { EditLayoutWrapper } from './pages/cms/agents/edit-layout';
@@ -463,6 +465,21 @@ export const routes: RouteObject[] = [
       },
 
       { path: '/knowledge', element: <KnowledgePage /> },
+
+      ...(coreFeatures.has('bots')
+        ? [
+            { path: '/bots', element: <Bots /> },
+            {
+              path: '/bots/:botId',
+              element: <Bot />,
+              // The bot page draws the open thread or the Tasks list; these routes only carry the address.
+              children: [
+                { path: 'tasks', element: null },
+                { path: 'tasks/:taskId', element: null },
+              ],
+            },
+          ]
+        : []),
 
       ...(isExperimentalFeatures
         ? [

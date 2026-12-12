@@ -1,5 +1,7 @@
+import { coreFeatures } from '@mastra/core/features';
 import { AgentIcon } from '@mastra/playground-ui/icons/AgentIcon';
 import { IconBook } from '@mastra/playground-ui/icons/central/IconBook';
+import { IconChatBubbles } from '@mastra/playground-ui/icons/central/IconChatBubbles';
 import { IconClipboard2 } from '@mastra/playground-ui/icons/central/IconClipboard2';
 import { IconLayoutGrid1 } from '@mastra/playground-ui/icons/central/IconLayoutGrid1';
 import { IconLibrary } from '@mastra/playground-ui/icons/central/IconLibrary';
@@ -71,6 +73,13 @@ export const mainNav: NavSection[] = [
         url: '/workflows',
         Icon: WorkflowIcon,
         isOnMastraPlatform: true,
+      },
+      {
+        name: 'Bots',
+        url: '/bots',
+        Icon: IconChatBubbles,
+        isOnMastraPlatform: false,
+        hidden: !coreFeatures.has('bots'),
       },
       {
         name: 'Processors',

@@ -44,6 +44,7 @@ const allPatterns: PermissionPatternsResponse = {
   patterns: [
     'agents:read',
     'workflows:read',
+    'bots:read',
     'observability:read',
     'logs:read',
     'scores:read',

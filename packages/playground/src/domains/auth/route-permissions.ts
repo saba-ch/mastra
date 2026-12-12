@@ -48,6 +48,7 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   // Primary routes (highest priority for redirects)
   { route: '/agents', permission: 'agents:read', name: 'Agents' },
   { route: '/workflows', permission: 'workflows:read', name: 'Workflows' },
+  { route: '/bots', permission: 'bots:read', name: 'Bots' },
 
   // Observability - uses 'observability' resource for traces/metrics, 'logs' for logs
   { route: '/metrics', permission: 'observability:read', name: 'Metrics' },

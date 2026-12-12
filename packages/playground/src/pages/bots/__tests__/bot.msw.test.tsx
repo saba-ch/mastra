@@ -1,0 +1,240 @@
+import type { ThreadsPage } from '@mastra/client-js';
+import { TooltipProvider } from '@mastra/playground-ui/components/Tooltip';
+import { LinkComponentProvider } from '@mastra/playground-ui/lib/framework';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { Route, Routes, useLocation } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import Bot from '../bot';
+import { awaitingTask, byAda, me, message, page, summary, tasks, tasksInEveryState, thread } from './fixtures/bots';
+import { Link } from '@/lib/link';
+import { stubLinkPaths } from '@/test/link-provider';
+import { server } from '@/test/msw-server';
+import { renderWithProviders, TEST_BASE_URL } from '@/test/render';
+
+const board = `${TEST_BASE_URL}/api/board`;
+
+function LocationProbe() {
+  return <output data-testid="location">{useLocation().pathname}</output>;
+}
+
+const serveBoard = (threads: ThreadsPage) =>
+  server.use(
+    http.get(`${board}/me`, () => HttpResponse.json(me)),
+    http.get(`${board}/threads`, () => HttpResponse.json(threads)),
+    http.get(`${board}/messages/52`, () => HttpResponse.json(thread)),
+    http.get(`${board}/tasks`, () => HttpResponse.json(tasks)),
+    http.get(
+      `${board}/events`,
+      () => new HttpResponse(new ReadableStream(), { headers: { 'content-type': 'text/event-stream' } }),
+    ),
+  );
+
+const renderPage = (entry = '/bots/general') =>
+  renderWithProviders(
+    <TooltipProvider>
+      <LinkComponentProvider Link={Link} navigate={() => {}} paths={stubLinkPaths}>
+        <Routes>
+          <Route path="/bots/:botId" element={<Bot />}>
+            <Route path="tasks" element={null} />
+            <Route path="tasks/:taskId" element={null} />
+          </Route>
+        </Routes>
+        <LocationProbe />
+      </LinkComponentProvider>
+    </TooltipProvider>,
+    { router: { initialEntries: [entry] } },
+  );
+
+const card = async (text: string) =>
+  (await screen.findByRole('button', { name: `Open the thread of ${text}` })).closest<HTMLElement>(
+    '[data-slot="message"]',
+  ) ?? document.body;
+
+describe('Bot page', () => {
+  describe('when the channel has a post by the viewer and an answer by the bot', () => {
+    it("puts the viewer's own post on the right and the bot's answer under its name", async () => {
+      serveBoard(
+        page([
+          summary(message('40', { ...byAda, text: 'what is 6 times 7?' })),
+          summary(message('41', { text: '6 × 7 = 42.' })),
+        ]),
+      );
+      renderPage();
+
+      const own = (await screen.findByText('what is 6 times 7?')).closest<HTMLElement>('[data-slot="message"]');
+      const answer = screen.getByText('6 × 7 = 42.').closest<HTMLElement>('[data-slot="message"]');
+      expect(own?.getAttribute('data-from')).toBe('user');
+      expect(answer?.getAttribute('data-from')).toBe('assistant');
+      expect(within(answer ?? document.body).getByText('general')).not.toBeNull();
+    });
+  });
+
+  describe('when the channel has a task in every state', () => {
+    it('shows each card with the words a person reads for its state', async () => {
+      serveBoard(tasksInEveryState);
+      renderPage();
+
+      expect(within(await card('rotate the staging keys')).getByText('To do')).not.toBeNull();
+      expect(within(await card('update the changelog')).getByText('Working')).not.toBeNull();
+      expect(within(await card(awaitingTask.text)).getByText('Ready to mark done')).not.toBeNull();
+      expect(within(await card('check the backup job')).getByText('Waiting for a reply')).not.toBeNull();
+      expect(within(await card('ship the release')).getByText('Done')).not.toBeNull();
+    });
+
+    it('shows the note and Mark done on the card waiting to be marked done, and the result on the done one', async () => {
+      serveBoard(tasksInEveryState);
+      renderPage();
+
+      const awaiting = within(await card(awaitingTask.text));
+      expect(awaiting.getByText('The callback ran twice; fixed in auth/callback.ts.')).not.toBeNull();
+      expect(awaiting.getByText('3 replies')).not.toBeNull();
+      expect(awaiting.getByRole('button', { name: 'Mark done' })).not.toBeNull();
+      expect(within(await card('ship the release')).getByText('Released 1.2.0.')).not.toBeNull();
+      expect(screen.getAllByRole('button', { name: 'Mark done' })).toHaveLength(1);
+    });
+  });
+
+  describe('when Mark done is pressed on a card', () => {
+    it('completes the task with the note it was proposed with', async () => {
+      serveBoard(tasksInEveryState);
+      const completed = vi.fn<(body: unknown) => void>();
+      server.use(
+        http.post(`${board}/tasks/52/unblock`, () => HttpResponse.json({ task: awaitingTask })),
+        http.post(`${board}/tasks/52/claim`, () =>
+          HttpResponse.json({ claim: { epoch: 2, token: 'tok', until: '2026-12-12T13:00:00.000Z' } }),
+        ),
+        http.post(`${board}/tasks/52/complete`, async ({ request }) => {
+          completed(await request.json());
+          return HttpResponse.json({ task: awaitingTask });
+        }),
+      );
+      renderPage();
+
+      fireEvent.click(within(await card(awaitingTask.text)).getByRole('button', { name: 'Mark done' }));
+
+      await waitFor(() =>
+        expect(completed).toHaveBeenCalledWith({
+          epoch: 2,
+          token: 'tok',
+          result: 'The callback ran twice; fixed in auth/callback.ts.',
+        }),
+      );
+    });
+  });
+
+  describe('when a card is clicked', () => {
+    it("opens the task's thread at its address", async () => {
+      serveBoard(tasksInEveryState);
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: `Open the thread of ${awaitingTask.text}` }));
+
+      await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/bots/general/tasks/52'));
+    });
+  });
+
+  describe('when a post fails', () => {
+    it('keeps it with Retry, which sends it again under the same id', async () => {
+      serveBoard(page([]));
+      const posts = vi.fn<(body: unknown) => void>();
+      server.use(
+        http.post(`${board}/messages`, async ({ request }) => {
+          const body = await request.json();
+          posts(body);
+          if (posts.mock.calls.length === 1) return HttpResponse.json({ error: 'unavailable' }, { status: 503 });
+          return HttpResponse.json({ message: message('70', { ...byAda, text: 'hello' }) }, { status: 201 });
+        }),
+      );
+      renderPage();
+
+      const composer = await screen.findByRole('textbox', { name: 'Message general' });
+      fireEvent.change(composer, { target: { value: 'hello' } });
+      fireEvent.keyDown(composer, { key: 'Enter' });
+      expect(await screen.findByText('hello')).not.toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => expect(screen.queryByText('Failed to send')).toBeNull());
+      expect(posts).toHaveBeenCalledTimes(2);
+      expect(posts.mock.calls[1]).toEqual(posts.mock.calls[0]);
+    });
+  });
+
+  describe('when the main session is running', () => {
+    it('shows Stop in the header, which stops the main session', async () => {
+      serveBoard(page([summary(message('40', { ...byAda, text: 'hi', labels: { working: 'true', typing: 'true' } }))]));
+      const aborted = vi.fn<(body: unknown) => void>();
+      server.use(
+        http.post(`${TEST_BASE_URL}/api/bots/general/abort`, async ({ request }) => {
+          aborted(await request.json());
+          return HttpResponse.json({ aborted: true });
+        }),
+      );
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+
+      await waitFor(() => expect(aborted).toHaveBeenCalledWith({}));
+      expect(screen.getByTestId('pending-indicator')).not.toBeNull();
+    });
+  });
+
+  describe('when nothing is running', () => {
+    it('shows no Stop', async () => {
+      serveBoard(page([summary(message('40', { text: 'hi' }))]));
+      renderPage();
+
+      await screen.findByText('hi');
+      expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    });
+  });
+
+  describe('when the channel is empty', () => {
+    it('says there are no messages yet', async () => {
+      serveBoard(page([]));
+      renderPage();
+
+      expect(await screen.findByText('No messages yet')).not.toBeNull();
+    });
+  });
+
+  describe('when the address is a task thread', () => {
+    it('opens the thread with the task, its replies, Mark done and a reply composer', async () => {
+      serveBoard(tasksInEveryState);
+      renderPage('/bots/general/tasks/52');
+
+      const panel =
+        (await screen.findByRole('heading', { name: awaitingTask.text })).parentElement?.parentElement ?? document.body;
+      expect(within(panel).getByText('Ready to mark done')).not.toBeNull();
+      expect(within(panel).getByRole('button', { name: 'Mark done' })).not.toBeNull();
+      expect(await screen.findByText('Found it: the callback runs twice.')).not.toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Reply' })).not.toBeNull();
+    });
+  });
+
+  describe('when the address is the Tasks list', () => {
+    it('lists the tasks and adds one a person wrote', async () => {
+      serveBoard(tasksInEveryState);
+      const created = vi.fn<(body: unknown) => void>();
+      server.use(
+        http.post(`${board}/tasks`, async ({ request }) => {
+          created(await request.json());
+          return HttpResponse.json({ task: message('80', { ...byAda, text: 'rename the bucket' }) }, { status: 201 });
+        }),
+      );
+      renderPage('/bots/general/tasks');
+
+      const list = await screen.findByRole('navigation', { name: 'Tasks' });
+      expect(within(list).getAllByRole('button')).toHaveLength(5);
+      const field = screen.getByRole('textbox', { name: 'Add a task' });
+      fireEvent.change(field, { target: { value: 'rename the bucket' } });
+      fireEvent.submit(field);
+
+      await waitFor(() =>
+        expect(created).toHaveBeenCalledWith(
+          expect.objectContaining({ channel: 'general', text: 'rename the bucket' }),
+        ),
+      );
+    });
+  });
+});

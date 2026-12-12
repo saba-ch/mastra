@@ -104,10 +104,16 @@ import { useBotChat } from '@mastra/react';
 import { useBotTasks } from '@mastra/react/hooks/bots';
 
 export function Channel() {
-  const { messages, pending, me, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general' });
+  const { messages, pending, me, sendMessage, isRunning, cancelRun, isLoading, error } = useBotChat({
+    botId: 'general',
+  });
+
+  if (isLoading) return <p>Loading…</p>;
+  if (error) return <p>{error.message}</p>;
 
   return (
     <>
+      {messages.length === 0 && <p>No messages yet</p>}
       {messages.map(message => (
         <p key={message.id}>
           <b>{message.by.actor === me?.actor ? 'You' : message.author?.handle}</b> {message.text}
@@ -128,23 +134,38 @@ export function Channel() {
 }
 
 export function Thread({ taskId }: { taskId: string }) {
-  const { messages, pending, sendMessage, isRunning, cancelRun, completeTask } = useBotChat({
-    botId: 'general',
-    taskId,
-  });
-  const { createTask } = useBotTasks({ botId: 'general' });
-  // the same shape as the channel, for one task's thread
+  const { message, messages, sendMessage, completeTask } = useBotChat({ botId: 'general', taskId });
+
+  return (
+    <>
+      <h2>{message?.text}</h2>
+      {message?.task?.blocked?.kind === 'awaiting_approval' && <button onClick={completeTask}>Mark done</button>}
+      {messages.map(reply => (
+        <p key={reply.id}>{reply.text}</p>
+      ))}
+      <form action={data => sendMessage({ message: String(data.get('text')) })}>
+        <input name="text" placeholder="Reply" />
+      </form>
+    </>
+  );
+}
+
+export function Tasks() {
+  const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' });
+  // each task with its state; createTask({ text }) adds one, completeTask(taskId) marks one done
 }
 ```
 
-| Hook                            | Returns                                                                                                                                                               |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useBotChat({ botId })`         | The channel: `messages`, `pending`, `threads` (reply count and last reply per message), `me`, `sendMessage`, `isRunning`, `cancelRun`, `hasNextPage`, `fetchNextPage` |
-| `useBotChat({ botId, taskId })` | One task's thread: `messages`, `pending`, `me`, `sendMessage`, `isRunning`, `cancelRun`, `completeTask()`                                                             |
-| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                   |
-| `useBots()`                     | `data` (the bots)                                                                                                                                                     |
+| Hook                            | Returns                                                                                                                                                                                                           |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useBotChat({ botId })`         | The channel: `messages`, `pending`, `threads` (reply count and last reply per message), `me`, `sendMessage`, `isRunning`, `cancelRun`, `isLoading`, `error`, `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` |
+| `useBotChat({ botId, taskId })` | One task's thread: `message` (the task's own message), `messages` (its replies), `pending`, `me`, `sendMessage`, `isRunning`, `cancelRun`, `completeTask()`, `isLoading`, `error`                                 |
+| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                                                               |
+| `useBots()`                     | `data` (the bots)                                                                                                                                                                                                 |
 
-`useBotChat` follows `useChat`. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once.
+`useBotChat` follows `useChat`. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
+
+Mark done, from the thread's `completeTask()` or `useBotTasks`'s `completeTask(taskId)`, completes the task with the note its agent proposed it with, the note the task's message shows.
 
 ### With the client
 
@@ -182,7 +203,7 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 **Bots** in the sidebar lists your bots. A bot's page has:
 
 - **The channel** in the centre: messages with their author, your own on the right, task cards in the flow of messages, and the composer at the bottom.
-- **A task's thread** in a panel on the right when you click a task card: its messages, its own composer, and **Mark done** when it is ready.
+- **A task's thread** in a panel on the right when you click a task card or a task in the Tasks list: the task with its state and **Mark done** when it is ready, as on the card, then its messages and its own composer.
 - **Tasks**, in the same panel: every task with its state, and **Add task**.
 - **Working** and **Stop** in the header while the bot is running a turn, and in the thread panel while a task's agent is.
 - **Traces**, a link to the traces of the agent behind the channel or the thread.

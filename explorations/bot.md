@@ -437,13 +437,25 @@ for await (const event of bot.events({ after: cursor })) {
 import { useBotChat } from '@mastra/react';
 import { useBots, useBotTasks } from '@mastra/react/hooks/bots';
 
-const { messages, pending, threads, me, sendMessage, isRunning, cancelRun, hasNextPage, fetchNextPage } = useBotChat({
-  botId: 'general',
-});
-const { messages, pending, me, sendMessage, isRunning, cancelRun, completeTask } = useBotChat({
-  botId: 'general',
-  taskId: '52',
-});
+const {
+  messages,
+  pending,
+  threads,
+  me,
+  sendMessage,
+  isRunning,
+  cancelRun,
+  isLoading,
+  error,
+  hasNextPage,
+  fetchNextPage,
+  isFetchingNextPage,
+} = useBotChat({ botId: 'general' });
+const { message, messages, pending, me, sendMessage, isRunning, cancelRun, completeTask, isLoading, error } =
+  useBotChat({
+    botId: 'general',
+    taskId: '52',
+  });
 
 const { data: bots } = useBots();
 const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' });
@@ -453,19 +465,23 @@ completeTask('52');
 
 `useBotChat` is exported where `useChat` is and follows it: `messages`, `sendMessage({ message })`, `isRunning`, `cancelRun`. It returns every field in both forms; the table says which one each is for.
 
-| Field                           | Channel (`botId`)                                                                              | Thread (`botId`, `taskId`)                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `messages`                      | the channel's top-level messages, oldest first (`MessageView[]`)                               | the thread's replies, oldest first                       |
-| `pending`                       | posts on their way, `{ id, text, failed }`, shown after `messages`                             | the same, for the thread                                 |
-| `threads`                       | per top-level message, by its id: its reply count and last reply (`ThreadSummaryView`)         |                                                          |
-| `me`                            | the board's `GET /me`                                                                          | the same                                                 |
-| `sendMessage({ message, id? })` | `bot.createPost`                                                                               | `bot.createPost` with `taskId`                           |
-| `isRunning`                     | a top-level message or a thread's last reply carries `working`                                 | the task's message carries `thread.working`              |
-| `cancelRun`                     | `bot.abortThread({})`                                                                          | `bot.abortThread({ taskId })`                            |
-| `completeTask()`                |                                                                                                | `bot.completeTask`, with the proposed note as the result |
-| `hasNextPage`, `fetchNextPage`  | the channel loads its latest 50; `fetchNextPage` loads the page before, by the board's `older` |                                                          |
+| Field                                                | Channel (`botId`)                                                                              | Thread (`botId`, `taskId`)                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `message`                                            |                                                                                                | the task's own message with its `task`, as in the board's `ThreadView` |
+| `messages`                                           | the channel's top-level messages, oldest first (`MessageView[]`)                               | the thread's replies, oldest first                                     |
+| `pending`                                            | posts on their way, `{ id, text, taskId?, failed }`, shown after `messages`                    | the same, for the thread (`taskId` is the task's)                      |
+| `threads`                                            | per top-level message, by its id: its reply count and last reply (`ThreadSummaryView`)         |                                                                        |
+| `me`                                                 | the board's `GET /me`                                                                          | the same                                                               |
+| `sendMessage({ message, id? })`                      | `bot.createPost`                                                                               | `bot.createPost` with `taskId`                                         |
+| `isRunning`                                          | a top-level message or a thread's last reply carries `working`                                 | the task's message carries `thread.working`                            |
+| `cancelRun`                                          | `bot.abortThread({})`                                                                          | `bot.abortThread({ taskId })`                                          |
+| `completeTask()`                                     |                                                                                                | `bot.completeTask`, with the proposed note as the result               |
+| `isLoading`, `error`                                 | `isLoading` while the latest page loads; `error` from that page or the feed                    | the same, for `getThread`                                              |
+| `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` | the channel loads its latest 50; `fetchNextPage` loads the page before, by the board's `older` |                                                                        |
 
-`completeTask(taskId)` on `useBotTasks` is the Mark done on a task card in the channel, with the proposed note as the result. `createTask({ text })` is Add task.
+`completeTask(taskId)` on `useBotTasks` is the Mark done on a task card in the channel; the thread form's `completeTask()` is the one in the thread panel's header. Both take the proposed note from the task's message in `['bot', botId]`, the message the card and the header show. `createTask({ text })` is Add task.
+
+`message` comes from `getThread`, so a thread opened from the Tasks list has its header even when its task is older than the channel's loaded pages. `isLoading` and `error` tell loading, an empty channel (`messages` empty, no `error`) and a failed load apart.
 
 A sent message shows at once in `pending`, keyed by its client-made id, and is replaced by the board's copy when the board answers the post; a failed one stays with `failed: true`, and `sendMessage({ message, id })` with its id sends it again. Every hook for one bot reads the same messages and the same feed, held in the TanStack Query cache:
 
@@ -496,9 +512,10 @@ A **Bots** entry in the sidebar lists the bots. A bot's page:
 ```
 +----------------------------------------------------------+--------------------------------+
 | general            (o) Working  [Stop]  Traces   [Tasks] | the login page redirects.. [x] |
-+----------------------------------------------------------+ (o) Working  [Stop]     Traces |
-|                    [Load earlier]                        +--------------------------------+
-|                                                          |                                |
++----------------------------------------------------------+ [Ready to mark done]           |
+|                    [Load earlier]                        | (o) Working  [Stop]     Traces |
+|                                                          |                    [Mark done] |
+|                                                          +--------------------------------+
 | +------------------------------------------------------+ | (g) general                    |
 | | (A) ada                                              | |     Found it: the callback     |
 | | the login page redirects twice, can you fix it?      | |     runs twice. Patch is in    |
@@ -518,7 +535,7 @@ A **Bots** entry in the sidebar lists the bots. A bot's page:
 
 - **Centre, the channel.** Messages with the author's avatar and name; the viewer's own posts sit on the right, as in the agent chat. Markdown. A task is a card in the flow of messages: its text, its state in the words of section 8, the reply count, the note or the result, and **Mark done** while it is `awaiting_approval`. **Load earlier** at the top while there are earlier messages. The composer is at the bottom.
 - **Header.** The bot's id and **Tasks**. While the main session runs: the working indicator and **Stop**.
-- **Right panel**, one of two. **A task's thread**, on a click on a task: its messages, its own composer, and that task session's working indicator and **Stop**. **Tasks**, on a click on Tasks: all the bot's tasks with their state words, each opening its thread, and **Add task**, a one-line field that makes a task a person wrote.
+- **Right panel**, one of two. **A task's thread**, on a click on a task card or a row of the Tasks list: a header from the task's own message (its text, its state, and **Mark done** while it is `awaiting_approval`, as on the card), its messages, its own composer, and that task session's working indicator and **Stop**. **Tasks**, on a click on Tasks: all the bot's tasks with their state words, each opening its thread, and **Add task**, a one-line field that makes a task a person wrote.
 - **Traces**, in the header for the main session and in the thread panel for a task session, opens Studio's traces page filtered to that session's memory thread: `/traces?filterThreadId=bot:general:52`.
 
 Nothing else is on the page.
@@ -575,24 +592,29 @@ export const mastra = new Mastra({
 export function App() {
   const { data: user } = useCurrentUser();
   const { mutate: signIn } = useCredentialsLogin();
-  const [taskId, setTaskId] = useState<string>();
-  const channel = useBotChat({ botId: 'general' });
-  const thread = useBotChat({ botId: 'general', taskId });
 
   if (!user) return <SignIn onSubmit={({ email, password }) => signIn({ email, password })} />;
+  return <Channel />;
+}
+
+function Channel() {
+  const [taskId, setTaskId] = useState<string>();
+  const channel = useBotChat({ botId: 'general' });
 
   return (
-    <AgentPanelLayout
-      agentId="general"
-      rightSlot={taskId && <ThreadPanel {...thread} task={channel.threads[taskId]} />}
-    >
+    <AgentPanelLayout agentId="general" rightSlot={taskId && <Thread key={taskId} taskId={taskId} />}>
       <MessageList {...channel} onTaskClick={setTaskId} />
     </AgentPanelLayout>
   );
 }
+
+function Thread({ taskId }: { taskId: string }) {
+  const thread = useBotChat({ botId: 'general', taskId });
+  return <ThreadPanel {...thread} task={thread.message} />;
+}
 ```
 
-Sign-in is Mastra's own: `useCredentialsLogin` and `useCredentialsSignUp` from `@mastra/react/hooks/auth` call `<apiPrefix>/auth/credentials/sign-in` and `/sign-up`, which the auth provider answers. A person signs in once, and every post they make is theirs: ada's posts show as ada to everyone, in the demo app and in Studio alike.
+The hooks run in `Channel`, below the sign-in check, so the channel and its feed load for a signed-in person. Sign-in is Mastra's own: `useCredentialsLogin` and `useCredentialsSignUp` from `@mastra/react/hooks/auth` call `<apiPrefix>/auth/credentials/sign-in` and `/sign-up`, which the auth provider answers. A person signs in once, and every post they make is theirs: ada's posts show as ada to everyone, in the demo app and in Studio alike.
 
 Without React, the client alone:
 

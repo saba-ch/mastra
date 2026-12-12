@@ -596,64 +596,78 @@ export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
   bots: { general: new Bot({ agent: mainAgent, threadAgent }) },
-  server: {
-    auth: new MastraAuthBetterAuth({ auth: betterAuth({ database: pool, emailAndPassword: { enabled: true } }) }),
-    cors: { origin: 'http://localhost:4112', credentials: true },
-  },
+  server: process.env.BETTER_AUTH_SECRET
+    ? {
+        auth: new MastraAuthBetterAuth({
+          auth: (await import('./auth')).auth,
+          signUpEnabled: process.env.DISABLE_SIGN_UP !== 'true',
+        }),
+      }
+    : undefined,
 });
+
+// src/mastra/auth.ts
+export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+export const auth = betterAuth({
+  database: pool,
+  emailAndPassword: { enabled: true, disableSignUp: process.env.DISABLE_SIGN_UP === 'true' },
+});
+await (await getMigrations(auth.options)).runMigrations();
 ```
+
+Auth is Better Auth through `@mastra/auth-better-auth`: email and password, the accounts in the same Postgres. `BETTER_AUTH_SECRET` turns it on; without it there is no sign-in and everyone is one local person, `user` (section 3). `auth.ts` is imported only then, since Better Auth refuses to start without a secret. `DISABLE_SIGN_UP=true` closes sign-up: Better Auth's own `disableSignUp` refuses it on the server, and `signUpEnabled: false` hides Studio's toggle. `pnpm create-account <email> <name>`, with `PASSWORD` in the environment, adds an account while it is closed: `src/create-account.ts` calls Better Auth's `api.signUpEmail` on a copy of the instance with sign-up on.
+
+The web app calls the server at its own address: `MastraReactProvider baseUrl={window.location.origin}`, and Vite forwards `/api` to `MASTRA_API_URL` (default `http://localhost:4111`) in `vite` and `vite preview`. The session cookie is then same-site, with no CORS. Built, it is static files: a reverse proxy serves `web/dist` with `index.html` for any other path, and forwards `/api/*` to the server unbuffered, since the feed is an SSE stream. Studio behind a proxy needs every path forwarded and `MASTRA_AUTO_DETECT_URL=true`.
 
 ```tsx
-// web/src/app.tsx, inside <QueryClientProvider>, <MastraReactProvider baseUrl="http://localhost:4111" credentials="include">,
-// <BrowserRouter> and <LinkComponentProvider Link={Link} navigate={navigate} paths={paths}> over react-router's Link
-export function App() {
-  const { data: user } = useCurrentUser();
-  const { mutate: signIn } = useCredentialsLogin();
+// web/src/main.tsx
+<QueryClientProvider client={queryClient}>
+  <MastraReactProvider baseUrl={window.location.origin}>
+    <ThemeProvider defaultTheme="system">
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ThemeProvider>
+  </MastraReactProvider>
+</QueryClientProvider>
 
-  if (!user) return <SignIn onSubmit={({ email, password }) => signIn({ email, password })} />;
+// web/src/app.tsx
+export function App() {
+  const navigate = useNavigate();
+  const capabilities = useAuthCapabilities();
+  const { data: user, isLoading } = useCurrentUser();
+
+  if (capabilities.isLoading || isLoading) return <BrandLoader fill="screen" />;
   return (
-    <Routes>
-      <Route path="/" element={<Channel />}>
-        <Route path="tasks/:taskId" element={null} />
-      </Route>
-    </Routes>
+    <div className="h-dvh bg-sidebar">
+      <AppShell>
+        <MainCard>
+          {capabilities.data?.enabled && !user ? (
+            <SignIn signUpEnabled={capabilities.data.login?.signUpEnabled !== false} />
+          ) : (
+            <LinkComponentProvider Link={Link} navigate={navigate}>
+              <Channel userId={user?.id} userName={user?.name ?? user?.email} />
+            </LinkComponentProvider>
+          )}
+        </MainCard>
+      </AppShell>
+    </div>
   );
 }
 
-function Channel() {
+function Channel({ userId, userName }: { userId?: string; userName?: string }) {
   const navigate = useNavigate();
   const taskId = useMatch('/tasks/:taskId')?.params.taskId;
+  const tasksOpen = Boolean(useMatch('/tasks'));
   const channel = useBotChat({ botId: 'general' });
   const { completeTask } = useBotTasks({ botId: 'general' });
-
-  if (channel.error) return <EmptyState tone="error" titleSlot="Failed to load the channel" />;
-  if (!channel.me) return <AgentChatLoadingSkeleton />;
-  return (
-    <AgentPanelLayout
-      agentId="general"
-      rightSlot={taskId && <Thread key={taskId} taskId={taskId} onClose={() => navigate('/')} />}
-      onRightClose={() => navigate('/')}
-    >
-      <MessageList
-        {...channel}
-        me={channel.me}
-        taskHref={id => `/tasks/${id}`}
-        onMarkDone={completeTask}
-        welcome="general"
-        placeholder="Message general"
-      />
-    </AgentPanelLayout>
-  );
-}
-
-function Thread({ taskId, onClose }: { taskId: string; onClose: () => void }) {
-  const thread = useBotChat({ botId: 'general', taskId });
-  if (!thread.message || !thread.me) return <Skeleton className="h-5" />;
-  return <ThreadPanel {...thread} task={thread.message} me={thread.me} onClose={onClose} />;
+  const signOut = useLogout({ queryOptions: { onSuccess: () => window.location.assign('/') } });
+  // PageLayout with the bot's name, Tasks, the person's name and Sign out; AgentPanelLayout with
+  // <Thread> or <Tasks> on the right, and MessageList with taskHref={id => `/tasks/${id}`} and onMarkDone={completeTask}
 }
 ```
 
-The hooks run in `Channel`, below the sign-in check, so the channel and its feed load for a signed-in person. Sign-in is Mastra's own: `useCredentialsLogin` and `useCredentialsSignUp` from `@mastra/react/hooks/auth` call `<apiPrefix>/auth/credentials/sign-in` and `/sign-up`, which the auth provider answers. A person signs in once, and every post they make is theirs: ada's posts show as ada to everyone, in the demo app and in Studio alike.
+`SignIn` is Studio's sign-in page drawn with the same playground-ui parts: `useCredentialsLogin` and `useCredentialsSignUp` from `@mastra/react/hooks/auth` call `<apiPrefix>/auth/credentials/sign-in` and `/sign-up`, which the auth provider answers, and the **Create an account** toggle shows only while sign-up is open. The hooks run in `Channel`, below the sign-in check, so the channel and its feed load for a signed-in person. A person signs in once, and every post they make is theirs: ada's posts show as ada to everyone, in the demo app and in Studio alike. `LinkComponentProvider` takes no `paths` here: those are Studio's routes, and the app builds its own hrefs.
 
 Without React, the client alone:
 

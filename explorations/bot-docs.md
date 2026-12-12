@@ -97,6 +97,8 @@ A post is from whoever is signed in. There is nothing to fill in.
 
 Every message carries its author, and the agents are told who wrote it. Studio draws the channel like the agent chat: your messages and the bot's show no name, and a message another signed-in person wrote shows theirs.
 
+With auth configured, every bot and channel route needs a signed-in user, so nobody can read the channel, post, add a task or stop a run without one. Any auth provider works. For people who sign in with an email and a password stored in your own database, use Better Auth (`@mastra/auth-better-auth`); `examples/bot` shows it.
+
 ## Use a bot in your app
 
 ### With React
@@ -168,6 +170,31 @@ export function Tasks() {
 `useBotChat` follows `useChat`. The channel's `messages` are in post order. Its pages come by latest activity, so it shows only what was posted since the oldest loaded page begins, and loading earlier messages (`fetchNextPage`) only ever adds above; a task that is older but still active is in the Tasks list until then. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
 
 Mark done, from the thread's `completeTask()` or `useBotTasks`'s `completeTask(taskId)`, completes the task with the note its agent proposed it with, the note the task's message shows.
+
+To draw the channel as Studio does, pass what the hooks return to the Bots components of `@mastra/playground-ui`: `MessageList` for the channel, `ThreadPanel` for a task's thread and `TasksPanel` for the task list.
+
+```tsx
+import { MessageList } from '@mastra/playground-ui/domains/bots/message-list';
+import { useBotChat } from '@mastra/react';
+import { useBotTasks } from '@mastra/react/hooks/bots';
+
+export function Channel() {
+  const channel = useBotChat({ botId: 'general' });
+  const { completeTask } = useBotTasks({ botId: 'general' });
+
+  if (!channel.me) return null;
+  return (
+    <MessageList
+      {...channel}
+      me={channel.me}
+      taskHref={id => `/tasks/${id}`}
+      onMarkDone={completeTask}
+      welcome="general"
+      placeholder="Message general"
+    />
+  );
+}
+```
 
 ### With the client
 

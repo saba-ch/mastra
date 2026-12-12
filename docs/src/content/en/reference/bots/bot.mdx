@@ -1,0 +1,84 @@
+---
+title: 'Reference: Bot | Bots'
+description: 'API reference for the Bot class, its constructor options, and the Mastra methods that register, list, and add bots.'
+packages:
+  - '@mastra/core'
+---
+
+# Bot
+
+**Added in:** `@mastra/core@1.90.0`
+
+`Bot` makes a chat channel with an agent in it. Its main agent answers in the channel, and its thread agent works each task in the task's own thread and sandbox. See [Bots](/docs/bots) for how a bot behaves and how to use it from an app.
+
+## Usage example
+
+```typescript title="src/mastra/index.ts"
+import { Mastra } from '@mastra/core'
+import { Bot } from '@mastra/core/bot'
+import { PostgresStore } from '@mastra/pg'
+import { mainAgent, threadAgent } from './agents'
+
+export const mastra = new Mastra({
+  storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
+  agents: { mainAgent, threadAgent },
+  bots: {
+    general: new Bot({ agent: mainAgent, threadAgent }),
+  },
+})
+```
+
+The key in `bots` is the bot's id and the name of its channel.
+
+## Constructor parameters
+
+<PropertiesTable
+  content={[
+  {
+    name: 'agent',
+    type: 'Agent',
+    description:
+      'The main agent. It reads every post in the channel and answers, stays silent, or turns a post into a task. It needs `Memory`.',
+  },
+  {
+    name: 'threadAgent',
+    type: 'Agent',
+    description:
+      "The agent that works each task in the task's thread. It needs `Memory` and a workspace with a sandbox keyed by the thread, so each task works in its own.",
+  },
+]}
+/>
+
+## Mastra methods
+
+### `mastra.getBot(id)`
+
+Returns the bot registered under `id`. Throws a `MastraError` with id `MASTRA_GET_BOT_NOT_FOUND` when none is.
+
+### `mastra.listBots()`
+
+Returns every registered bot, keyed by id.
+
+### `mastra.addBot({ id, agent, threadAgent })`
+
+Adds a bot at runtime from the ids of its two agents and stores it, so it's registered again at the next start. On a running server, the bot creates its channel and starts reading at once.
+
+Returns: `Promise<void>`
+
+<PropertiesTable
+  content={[
+  { name: 'id', type: 'string', description: "The bot's id and the name of its channel." },
+  { name: 'agent', type: 'string', description: 'The id of a registered agent to use as the main agent.' },
+  { name: 'threadAgent', type: 'string', description: 'The id of a registered agent to use as the thread agent.' },
+]}
+/>
+
+Throws a `MastraError` with id `MASTRA_ADD_BOT_NOT_CONFIGURED` when the Mastra config has no `bots` (set `bots: {}` when no bot is defined in code), and `MASTRA_ADD_BOT_DUPLICATE_KEY` when a bot with that id is already registered. A bot defined in code wins over a stored one with the same id.
+
+## Storage
+
+With `PostgresStore`, the channel's data sits in the same database as the rest of Mastra. With any other store, it's kept in a local file. The built-in board needs Node.js 22.18 or later.
+
+## Related
+
+- [Bots](/docs/bots)

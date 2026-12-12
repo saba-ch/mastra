@@ -1,3 +1,4 @@
+import type { LinkComponentPaths } from '@mastra/playground-ui/lib/framework';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
 import { forwardRef } from 'react';
 // Imported through the package's public exports on purpose: CI's Changed Test
@@ -77,7 +78,7 @@ const paths: Record<string, (...args: any[]) => string> = {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components -- test helper co-located with the provider.
-export const stubLinkPaths = paths as NonNullable<LinkComponentProviderProps['paths']>;
+export const stubLinkPaths = paths as LinkComponentPaths;
 
 /** Wraps children in a `LinkComponentProvider` backed by {@link StubLink}. */
 export function TestLinkProvider({
@@ -87,7 +88,7 @@ export function TestLinkProvider({
 }: {
   children: ReactNode;
   /** Overrides individual paths, e.g. `() => ''` to simulate an app without that route. */
-  paths?: Partial<NonNullable<LinkComponentProviderProps['paths']>>;
+  paths?: Partial<LinkComponentPaths>;
   /** Where the app navigates to; spy on it to assert a route a button opens. */
   navigate?: LinkComponentProviderProps['navigate'];
 }) {

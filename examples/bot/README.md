@@ -30,7 +30,7 @@ Fill in `.env` first:
 
 ## Sign-in
 
-With `BETTER_AUTH_SECRET` set, people sign in with an email and a password, using [Better Auth](https://mastra.ai/integrations/auth/better-auth) through `@mastra/auth-better-auth`. The accounts live in the same Postgres database; the tables are created at start. Every API route, including the bot's channel and its live feed, needs a signed-in user. A post is from the person who wrote it, under their name. Both Studio and the web app have a sign-in page.
+With `BETTER_AUTH_SECRET` set, people sign in with an email and a password, using [Better Auth](https://mastra.ai/integrations/auth/better-auth) through `@mastra/auth-better-auth`. The accounts live in the same Postgres database; the tables are created at start. Every route that returns data, including the bot's channel and its live feed, needs a signed-in user. A post is from the person who wrote it, under their name. Both Studio and the web app have a sign-in page.
 
 Without `BETTER_AUTH_SECRET`, there is no sign-in and everyone is one local person, `user`.
 
@@ -68,5 +68,6 @@ This builds the server into `.mastra/output` and the web app into `web/dist`. St
 
 Behind a reverse proxy:
 
-- **Web app:** Serve `web/dist` as static files, answering any path that isn't a file with `index.html`. Forward `/api/*` to the Mastra server on the same host name, without buffering, since the channel's live feed is a server-sent events stream. The sign-in cookie is then same-site, so nothing else is needed.
+- **Web app:** Serve the built `web/dist` as static files, not the Vite dev server, answering any path that isn't a file with `index.html`. Forward `/api/*` to the Mastra server on the same host name, without buffering, since the channel's live feed is a server-sent events stream. The sign-in cookie is then same-site, so nothing else is needed.
 - **Studio:** Forward every path to the Mastra server and set `MASTRA_AUTO_DETECT_URL=true`, so Studio calls the server at the address the browser used.
+- **Better Auth:** Behind an HTTPS proxy, set `BETTER_AUTH_URL` to the public address, for example `https://bot.acme.dev`. Better Auth reads it from the environment; without it, Better Auth takes its address from each request.

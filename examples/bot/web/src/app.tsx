@@ -50,10 +50,10 @@ export function App() {
       <AppShell>
         <MainCard>
           {capabilities.data?.enabled && !user ? (
-            <SignIn signUpEnabled={capabilities.data.login?.signUpEnabled !== false} />
+            <SignIn signUpEnabled={capabilities.data.login?.signUpEnabled === true} />
           ) : (
             <LinkComponentProvider Link={Link} navigate={navigate}>
-              <Channel userId={user?.id} userName={user?.name ?? user?.email} />
+              <Channel userId={user?.id} />
             </LinkComponentProvider>
           )}
         </MainCard>
@@ -152,43 +152,36 @@ function Thread({ taskId }: { taskId: string }) {
   return <ThreadPanel {...thread} task={thread.message} me={thread.me} onClose={() => navigate('/')} />;
 }
 
-function Tasks() {
+function Channel({ userId }: { userId?: string }) {
   const navigate = useNavigate();
-  const { data: tasks, error, createTask } = useBotTasks({ botId });
+  const taskId = useMatch('/tasks/:taskId')?.params.taskId;
+  const tasksOpen = Boolean(useMatch('/tasks'));
+  const channel = useBotChat({ botId });
+  const tasks = useBotTasks({ botId });
+  const signOut = useLogout({ queryOptions: { onSuccess: () => window.location.assign('/') } });
 
-  if (error) {
-    return <EmptyState tone="error" variant="fill" titleSlot="Failed to load tasks" descriptionSlot={error.message} />;
-  }
-  if (!tasks) {
-    return (
+  let panel;
+  if (taskId) panel = <Thread key={taskId} taskId={taskId} />;
+  else if (tasksOpen && tasks.error)
+    panel = (
+      <EmptyState tone="error" variant="fill" titleSlot="Failed to load tasks" descriptionSlot={tasks.error.message} />
+    );
+  else if (tasksOpen && tasks.data)
+    panel = (
+      <TasksPanel
+        tasks={tasks.data}
+        onTaskClick={id => navigate(`/tasks/${id}`)}
+        onAddTask={text => tasks.createTask({ text })}
+        onClose={() => navigate('/')}
+      />
+    );
+  else if (tasksOpen)
+    panel = (
       <div className="flex flex-col gap-3 p-4" aria-busy="true" aria-label="Loading tasks">
         <Skeleton className="h-5 w-1/3" />
         <Skeleton className="h-4 w-3/4" />
       </div>
     );
-  }
-
-  return (
-    <TasksPanel
-      tasks={tasks}
-      onTaskClick={taskId => navigate(`/tasks/${taskId}`)}
-      onAddTask={text => createTask({ text })}
-      onClose={() => navigate('/')}
-    />
-  );
-}
-
-function Channel({ userId, userName }: { userId?: string; userName?: string }) {
-  const navigate = useNavigate();
-  const taskId = useMatch('/tasks/:taskId')?.params.taskId;
-  const tasksOpen = Boolean(useMatch('/tasks'));
-  const channel = useBotChat({ botId });
-  const { completeTask } = useBotTasks({ botId });
-  const signOut = useLogout({ queryOptions: { onSuccess: () => window.location.assign('/') } });
-
-  let panel;
-  if (taskId) panel = <Thread key={taskId} taskId={taskId} />;
-  else if (tasksOpen) panel = <Tasks />;
 
   let body;
   if (channel.error) {
@@ -208,7 +201,7 @@ function Channel({ userId, userName }: { userId?: string; userName?: string }) {
         {...channel}
         me={channel.me}
         taskHref={id => `/tasks/${id}`}
-        onMarkDone={completeTask}
+        onMarkDone={tasks.completeTask}
         welcome={botId}
         placeholder={`Message ${botId}`}
       />
@@ -237,20 +230,15 @@ function Channel({ userId, userName }: { userId?: string; userName?: string }) {
             Tasks
           </Button>
           {userId && (
-            <>
-              <Txt as="span" tone="muted" className="max-sm:hidden">
-                {userName}
-              </Txt>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<IconArrowBoxLeft />}
-                loading={signOut.isPending}
-                onClick={() => signOut.mutate({ userId })}
-              >
-                Sign out
-              </Button>
-            </>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<IconArrowBoxLeft />}
+              loading={signOut.isPending}
+              onClick={() => signOut.mutate({ userId })}
+            >
+              Sign out
+            </Button>
           )}
         </div>
       }

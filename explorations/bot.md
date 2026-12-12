@@ -646,7 +646,7 @@ export function App() {
             <SignIn signUpEnabled={capabilities.data.login?.signUpEnabled !== false} />
           ) : (
             <LinkComponentProvider Link={Link} navigate={navigate}>
-              <Channel userId={user?.id} userName={user?.name ?? user?.email} />
+              <Channel userId={user?.id} />
             </LinkComponentProvider>
           )}
         </MainCard>
@@ -655,19 +655,19 @@ export function App() {
   );
 }
 
-function Channel({ userId, userName }: { userId?: string; userName?: string }) {
+function Channel({ userId }: { userId?: string }) {
   const navigate = useNavigate();
   const taskId = useMatch('/tasks/:taskId')?.params.taskId;
   const tasksOpen = Boolean(useMatch('/tasks'));
   const channel = useBotChat({ botId: 'general' });
-  const { completeTask } = useBotTasks({ botId: 'general' });
+  const tasks = useBotTasks({ botId: 'general' });
   const signOut = useLogout({ queryOptions: { onSuccess: () => window.location.assign('/') } });
-  // PageLayout with the bot's name, Tasks, the person's name and Sign out; AgentPanelLayout with
-  // <Thread> or <Tasks> on the right, and MessageList with taskHref={id => `/tasks/${id}`} and onMarkDone={completeTask}
+  // PageLayout with the bot's name, Tasks and Sign out; AgentPanelLayout with
+  // <Thread> or TasksPanel (from the same tasks) on the right, and MessageList with taskHref={id => `/tasks/${id}`} and onMarkDone={tasks.completeTask}
 }
 ```
 
-`SignIn` is Studio's sign-in page drawn with the same playground-ui parts: `useCredentialsLogin` and `useCredentialsSignUp` from `@mastra/react/hooks/auth` call `<apiPrefix>/auth/credentials/sign-in` and `/sign-up`, which the auth provider answers, and the **Create an account** toggle shows only while sign-up is open. The hooks run in `Channel`, below the sign-in check, so the channel and its feed load for a signed-in person. A person signs in once, and every post they make is theirs: ada's posts show as ada to everyone, in the demo app and in Studio alike. `LinkComponentProvider` takes no `paths` here: those are Studio's routes, and the app builds its own hrefs.
+`SignIn` is Studio's sign-in page drawn with the same playground-ui parts: `useCredentialsLogin` and `useCredentialsSignUp` from `@mastra/react/hooks/auth` call `<apiPrefix>/auth/credentials/sign-in` and `/sign-up`, which the auth provider answers, and the **Create an account** toggle shows only when the server says sign-up is open (`login.signUpEnabled === true`). The hooks run in `Channel`, below the sign-in check, so the channel and its feed load for a signed-in person. A person signs in once, and every post they make is theirs: ada's posts show as ada to everyone, in the demo app and in Studio alike. `LinkComponentProvider` takes no `paths` here: those are Studio's routes, and the app builds its own hrefs.
 
 Without React, the client alone:
 

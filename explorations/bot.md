@@ -4,11 +4,6 @@ A `Bot` is one chat channel that people post into.
 A main agent reads every post and answers through a tool, or stays silent.
 A job becomes a task, and each task gets its own agent session and its own sandbox.
 
-| Layer | Holds | Words used here |
-| --- | --- | --- |
-| The board (`@vercel/board`) | What people see | channel, thread, task, message, label |
-| Mastra memory | One agent session's private record | main session, task session |
-
 A thread exists only on a task: it is the replies under the task's message, and a thread's id is its task's id.
 
 ## 1. Defining and registering

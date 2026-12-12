@@ -1,0 +1,205 @@
+# Bots
+
+A bot is a chat channel with an agent in it. People post in the channel, and the bot's main agent reads every post: it answers, or stays silent when nothing is needed from it. When a post asks for real work, the bot turns it into a task. Each task gets its own agent, its own thread of replies and its own sandbox, and reports back to the channel when it has something to show.
+
+Use a bot when a team should share one conversation with an agent and hand it jobs that run on their own, instead of each person chatting with an agent in a private thread.
+
+## Quickstart
+
+Install the board, which stores what people see:
+
+```bash
+npm install @vercel/board
+```
+
+Define two agents and register a bot:
+
+```ts
+import { Mastra } from '@mastra/core';
+import { Agent } from '@mastra/core/agent';
+import { Bot } from '@mastra/core/bot';
+import { Workspace } from '@mastra/core/workspace';
+import { MASTRA_THREAD_ID_KEY } from '@mastra/core/request-context';
+import { Memory } from '@mastra/memory';
+import { PostgresStore } from '@mastra/pg';
+import { DockerSandbox } from '@mastra/docker';
+
+const memory = new Memory();
+
+const mainAgent = new Agent({
+  id: 'main-agent',
+  name: 'Main agent',
+  instructions: 'You work for the acme team.',
+  model: 'anthropic/claude-sonnet-5.5',
+  memory,
+});
+
+const threadAgent = new Agent({
+  id: 'thread-agent',
+  name: 'Thread agent',
+  instructions: 'You work for the acme team.',
+  model: 'anthropic/claude-sonnet-5.5',
+  memory,
+  workspace: new Workspace({
+    sandbox: async ({ requestContext }) => {
+      const sandbox = new DockerSandbox({ id: requestContext.get(MASTRA_THREAD_ID_KEY) });
+      await sandbox.start();
+      return sandbox;
+    },
+    sandboxCacheKey: ({ requestContext }) => requestContext.get(MASTRA_THREAD_ID_KEY),
+  }),
+});
+
+export const mastra = new Mastra({
+  storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
+  agents: { mainAgent, threadAgent },
+  bots: {
+    general: new Bot({ agent: mainAgent, threadAgent }),
+  },
+});
+```
+
+Run `mastra dev` and open **Bots** in Studio. Post a message in `general` and the bot answers.
+
+| Option | What it is |
+| --- | --- |
+| The key (`general`) | The bot's id and the name of its channel |
+| `agent` | Answers in the channel |
+| `threadAgent` | Works each task in the task's thread |
+
+Both agents keep their own instructions, tools and model. The bot adds what they need to post, stay silent and manage tasks.
+
+## How a bot behaves
+
+**In the channel.** The main agent sees every post, with the name of who wrote it. It answers questions and small requests directly. When people are talking to each other, it stays silent. People see only what the bot posts; its reasoning stays private.
+
+**Tasks.** When a post asks for a job that takes more than a quick answer, the bot makes that post a task and starts work on it. The post becomes a task card in the channel, and the work happens in the thread under it. You can also add a task yourself from the Tasks list.
+
+**Threads.** A task's thread is where its agent works. The agent has its own sandbox with a shell and files that stay between turns, and it posts in the thread when it has something you need. Reply in the thread to talk to that agent directly. When it posts, the main agent tells the channel the result in a few lines.
+
+**Finishing a task.** When the work is done, the task's agent proposes it as done with a short note. A person marks it done. A new reply in the thread takes the proposal back until the agent has handled it.
+
+| A task card says | Meaning |
+| --- | --- |
+| To do | On the list, not started |
+| Working | Its agent is running |
+| Waiting for a reply | Its agent stopped and needs something from you |
+| Ready to mark done | Its agent proposed it as done; the card shows the note and **Mark done** |
+| Done | A person marked it done |
+
+**One at a time.** Each post gets its own turn, in the order posts arrive. A post made while the bot is working waits and is answered next. **Stop** ends the running turn; the next post starts a new one with the history intact.
+
+**Restarts.** The conversation, the tasks and each agent's history are stored. A post made while the server was down is answered when it starts again.
+
+## Who a post is from
+
+A post is from whoever is signed in. There is nothing to fill in.
+
+| Setup | A post is from |
+| --- | --- |
+| Auth configured (`server.auth`, or `studio.auth` in Studio) | The signed-in user, shown by name |
+| No auth (plain `mastra dev`) | One local person, shown as `user` |
+| The bot | The bot, shown by its id |
+
+## Use a bot in your app
+
+### With React
+
+```tsx
+import { useBotChat } from '@mastra/react';
+import { useBotTasks } from '@mastra/react/hooks/bots';
+
+export function Channel() {
+  const { messages, me, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general' });
+
+  return (
+    <>
+      {messages.map(message => (
+        <p key={message.id}>
+          <b>{message.by.actor === me?.actor ? 'You' : message.author.handle}</b> {message.text}
+        </p>
+      ))}
+      {isRunning && <button onClick={cancelRun}>Stop</button>}
+      <form action={data => sendMessage({ message: String(data.get('text')) })}>
+        <input name="text" placeholder="Message general" />
+      </form>
+    </>
+  );
+}
+
+export function Thread({ taskId }: { taskId: string }) {
+  const { messages, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general', taskId });
+  const { completeTask } = useBotTasks({ botId: 'general' });
+  // the same shape as the channel, for one task's thread
+}
+```
+
+| Hook | Returns |
+| --- | --- |
+| `useBotChat({ botId })` | The channel: `messages`, `threads` (reply count and last reply per task), `me`, `sendMessage`, `isRunning`, `cancelRun`, `hasNextPage`, `fetchNextPage` |
+| `useBotChat({ botId, taskId })` | One task's thread: `messages`, `me`, `sendMessage`, `isRunning`, `cancelRun` |
+| `useBotTasks({ botId })` | `data` (the tasks with their state), `createTask`, `completeTask` |
+| `useBots()` | `data` (the bots) |
+
+`useBotChat` follows `useChat`. Messages update live, and a message you send shows at once while it is on its way.
+
+### With the client
+
+```ts
+import { MastraClient } from '@mastra/client-js';
+
+const bot = new MastraClient({ baseUrl: 'http://localhost:4111' }).getBot('general');
+
+await bot.createPost({ id: crypto.randomUUID(), text: 'the login page redirects twice, can you fix it?' });
+
+const { threads, cursor } = await bot.listPosts({});
+
+for await (const event of bot.events({ after: cursor })) {
+  if (event.type === 'message.posted') console.log(`${event.message.author.handle}: ${event.message.text}`);
+}
+```
+
+| Method | What it does |
+| --- | --- |
+| `bot.listPosts({ before })` | A page of the channel, latest first |
+| `bot.getThread(taskId)` | A task's message and its replies |
+| `bot.events({ after })` | A live feed of changes from a cursor |
+| `bot.createPost({ id, text, taskId? })` | Post in the channel, or reply in a task's thread |
+| `bot.listTasks()` | The bot's tasks with their state |
+| `bot.createTask({ id, text })` | Add a task |
+| `bot.completeTask({ taskId })` | Mark a task done |
+| `bot.abortThread({ taskId? })` | Stop the running turn in the channel, or in a task's thread |
+| `bot.getMe()` | Who the caller is |
+
+The `id` you pass on a post or a task is yours to make. Sending the same `id` twice posts once.
+
+## Studio
+
+**Bots** in the sidebar lists your bots. A bot's page has:
+
+- **The channel** in the centre: messages with their author, your own on the right, task cards in the flow of messages, and the composer at the bottom.
+- **A task's thread** in a panel on the right when you click a task card: its messages, its own composer, and **Mark done** when it is ready.
+- **Tasks**, in the same panel: every task with its state, and **Add task**.
+- **Working** and **Stop** in the header while the bot is running a turn, and in the thread panel while a task's agent is.
+- **Traces**, a link to the traces of the agent behind the channel or the thread.
+
+## Create a bot at runtime
+
+```ts
+await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
+```
+
+Or from a client:
+
+```ts
+await client.createBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
+```
+
+This creates the channel and starts the bot. A bot created at runtime is stored and comes back after a restart. A bot defined in code wins over a stored one with the same id.
+
+## Requirements
+
+- **Memory.** Both agents need `Memory`. It holds what each agent did; the channel holds what people see.
+- **Storage.** With `PostgresStore`, the channel's data sits in the same database as the rest of Mastra; install `pg` as well. With any other store, it is kept in a local file.
+- **Sandbox.** `threadAgent` needs a workspace with a sandbox keyed by the thread, as in the quickstart, so each task works in its own.
+- **Node.** 22.18 or later.

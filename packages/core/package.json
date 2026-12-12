@@ -352,6 +352,16 @@
         "default": "./dist/memory/om-events/index.cjs"
       }
     },
+    "./bot": {
+      "import": {
+        "types": "./dist/bot/index.d.ts",
+        "default": "./dist/bot/index.js"
+      },
+      "require": {
+        "types": "./dist/bot/index.d.ts",
+        "default": "./dist/bot/index.cjs"
+      }
+    },
     "./knowledge": {
       "import": {
         "types": "./dist/knowledge/index.d.ts",
@@ -953,6 +963,7 @@
     "@lukeed/uuid": "^2.0.1",
     "@mastra/schema-compat": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
+    "@vercel/board": "0.78.0",
     "chat": "catalog:",
     "croner": "^10.0.1",
     "dotenv": "^17.4.2",

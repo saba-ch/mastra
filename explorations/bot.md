@@ -444,6 +444,7 @@ const {
   me,
   sendMessage,
   isRunning,
+  typing,
   cancelRun,
   isLoading,
   error,
@@ -451,7 +452,7 @@ const {
   fetchNextPage,
   isFetchingNextPage,
 } = useBotChat({ botId: 'general' });
-const { message, messages, pending, me, sendMessage, isRunning, cancelRun, completeTask, isLoading, error } =
+const { message, messages, pending, me, sendMessage, isRunning, typing, cancelRun, completeTask, isLoading, error } =
   useBotChat({
     botId: 'general',
     taskId: '52',
@@ -474,6 +475,7 @@ completeTask('52');
 | `me`                                                 | the board's `GET /me`                                                                                 | the same                                                               |
 | `sendMessage({ message, id? })`                      | `bot.createPost`                                                                                      | `bot.createPost` with `taskId`                                         |
 | `isRunning`                                          | a top-level message or a thread's last reply carries `working`                                        | the task's message carries `thread.working`                            |
+| `typing`                                             | a top-level message or a thread's last reply carries `typing`                                         | the task's message carries `thread.typing`                             |
 | `cancelRun`                                          | `bot.abortThread({})`                                                                                 | `bot.abortThread({ taskId })`                                          |
 | `completeTask()`                                     |                                                                                                       | `bot.completeTask`, with the proposed note as the result               |
 | `isLoading`, `error`                                 | `isLoading` while the latest page loads; `error` from that page or the feed                           | the same, for `getThread`                                              |
@@ -509,61 +511,73 @@ The feed runs while a `useBotChat` for the bot is mounted; `useBotTasks` alone r
 
 ## 12. Studio
 
-A **Bots** entry in the sidebar lists the bots. A bot's page:
+A **Bots** entry in the sidebar lists the bots, each with its two agents. A bot's page:
 
 ```
++-------------------------------------------------------------------------------------------+
+| Bots / general                                 (o) Working  [Stop]   Traces   [Tasks]     |
 +----------------------------------------------------------+--------------------------------+
-| general            (o) Working  [Stop]  Traces   [Tasks] | the login page redirects.. [x] |
-+----------------------------------------------------------+ [Ready to mark done]           |
-|                    [Load earlier]                        | (o) Working  [Stop]     Traces |
-|                                                          |                    [Mark done] |
-|                                                          +--------------------------------+
-| +------------------------------------------------------+ | (g) general                    |
-| | (A) ada                                              | |     Found it: the callback     |
-| | the login page redirects twice, can you fix it?      | |     runs twice. Patch is in    |
-| | [Ready to mark done]  3 replies                      | |     `auth/callback.ts`.        |
-| | The callback ran twice; fixed in auth/callback.ts.   | |                                |
-| |                                        [Mark done]   | |          is it on staging? [me]|
-| +------------------------------------------------------+ |                                |
-|                                                          | (g) general                    |
-| (g) general                                              |     Yes, deployed just now.    |
-|     On it. I started a thread on this.                   |                                |
+|                    [Load earlier]                        | the login page redirects   [x] |
+|                                                          | twice, can you fix it?         |
+| (A) ada                                                  | [Ready to mark done] (o) [Stop]|
+|     +--------------------------------------------------+ |             Traces [Mark done] |
+|     | the login page redirects twice, can you fix it?  | +--------------------------------+
+|     | [Ready to mark done]  3 replies                  | | (g) general                    |
+|     | The callback ran twice; fixed in auth/callback.ts| |     Found it: the callback     |
+|     |                                      [Mark done] | |     runs twice. Patch is in    |
+|     +--------------------------------------------------+ |     `auth/callback.ts`.        |
 |                                                          |                                |
-|                        thanks, looks right to me  [me]   |                                |
-+----------------------------------------------------------+--------------------------------+
+| (g) general                                              |          is it on staging? [me]|
+|     On it. I started a thread on this.                   |                                |
+|                                                          | (g) general                    |
+|                        thanks, looks right to me  [me]   |     Yes, deployed just now.    |
+| .                                                        |                                |
 | [ Message general                                 (^) ]  | [ Reply                   (^) ]|
 +----------------------------------------------------------+--------------------------------+
 ```
 
-- **Centre, the channel.** Messages with the author's avatar and name; the viewer's own posts sit on the right, as in the agent chat. Markdown. A task is a card in the flow of messages: its text, its state in the words of section 8, the reply count, the note or the result, and **Mark done** while it is `awaiting_approval`. **Load earlier** at the top while there are earlier messages. The composer is at the bottom.
-- **Header.** The bot's id and **Tasks**. While the main session runs: the working indicator and **Stop**.
-- **Right panel**, one of two. **A task's thread**, on a click on a task card or a row of the Tasks list: a header from the task's own message (its text, its state, and **Mark done** while it is `awaiting_approval`, as on the card), its messages, its own composer, and that task session's working indicator and **Stop**. **Tasks**, on a click on Tasks: all the bot's tasks with their state words, each opening its thread, and **Add task**, a one-line field that makes a task a person wrote.
-- **Traces**, in the header for the main session and in the thread panel for a task session, opens Studio's traces page filtered to that session's memory thread: `/traces?filterThreadId=bot:general:52`.
+- **Centre, the channel.** Messages with the author's avatar and name; the viewer's own posts sit on the right, as in the agent chat. Markdown. A task is a card in the flow of messages, under the name of the person whose message it is: its text, its state in the words of section 8, the reply count, the note or the result, and **Mark done** while it is `awaiting_approval`. **Load earlier** at the top while there are earlier messages. A post on its way shows at once with a dashed edge; a failed one says "Failed to send" with **Retry**. A dot closes the list while the bot is typing. The composer is at the bottom.
+- **Header**, the page's own header row: the breadcrumb, then, while the main session runs, the working indicator, "Working" and **Stop**, then **Traces** and **Tasks**.
+- **Right panel**, one of two. **A task's thread**, on a click on a task card or a row of the Tasks list: a header from the task's own message (its text, its state, and **Mark done** while it is `awaiting_approval`, as on the card), that task session's working indicator and **Stop** while it runs, **Traces**, then its messages and its own composer. **Tasks**, on a click on Tasks: all the bot's tasks with their state words, each opening its thread, and **Add task**, a one-line field that makes a task a person wrote. On a phone and a tablet the panel is a drawer that opens with it; closing either goes back to the channel's address.
+- **Traces** opens Studio's traces page filtered to that session's memory thread: `/traces?filterThreadId=bot:general` from the header, `/traces?filterThreadId=bot:general:52` from the thread.
 
-Nothing else is on the page.
+Nothing else is on the page. Loading, a failed load and an empty channel or task list are the page's: a skeleton, an error, "No messages yet", "No tasks yet".
 
-| Part                                                   | Built from (`@mastra/playground-ui`)                                                                    |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| Page frame, breadcrumb                                 | `PageLayout`                                                                                            |
-| Channel and right panel, resizable; a drawer on mobile | `AgentPanelLayout` with `rightSlot`                                                                     |
-| Scrolling column with the composer docked              | `ChatShell`, `MessageScroller`                                                                          |
-| A message                                              | `Message` (`from`, `avatar`, `footer`, `pending`), `MarkdownRenderer`                                   |
-| Author avatar and name                                 | `SenderAvatar`, `Avatar`                                                                                |
-| Task card; a row of the Tasks list                     | `Card`, `Item`; `Badge` for the state, `Button` for Mark done                                           |
-| Composer, send; Add task                               | `Composer`, `ComposerInput`, `ComposerPrimaryAction`; `InputGroup`                                      |
-| Working indicator                                      | `AgentIndicator` in the header, `PendingIndicator` at the end of the list while the typing label is set |
-| Stop, Tasks, Traces, Load earlier                      | `Button`                                                                                                |
-| No messages yet, no tasks yet                          | `EmptyState`                                                                                            |
+| Part                                                   | Built from (`@mastra/playground-ui`)                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Page frame, breadcrumb, header actions                 | `PageLayout` (`body="fixed"`)                                                                         |
+| The list of bots                                       | `DataList`                                                                                            |
+| Channel and right panel, resizable; a drawer on mobile | `AgentPanelLayout` with `rightSlot`, and `onRightClose` so the drawer opens and closes with the panel |
+| Scrolling column with the composer docked              | `ChatShell`, `MessageScroller`                                                                        |
+| A message                                              | `Message` (`from`, `footer`, `pending`), `MarkdownRenderer`                                           |
+| Author avatar and name                                 | `SenderAvatar`, `Txt`                                                                                 |
+| Task card                                              | `Card`; `Badge` for the state, `Button` for Mark done                                                 |
+| A row of the Tasks list                                | `ThreadList`, `ThreadListItem`, the list Studio's agent threads use                                   |
+| Composer and send; Add task                            | `Composer`, `ComposerBox`, `ComposerInput`, `Button`; `InputGroup`                                    |
+| Working indicator                                      | `AgentIndicator` in the header and the thread panel; `PendingIndicator` at the end of the list        |
+| Stop, Tasks, Traces, Load earlier, Retry, Mark done    | `Button`                                                                                              |
+| Loading, a failed load, no messages yet, no tasks yet  | `AgentChatLoadingSkeleton`, `Skeleton`, `EmptyState`                                                  |
 
-The layering is Studio's own. The components carry the names they have in nerds.
+The layering is Studio's own: the domain components take data and callbacks, never fetch, and take no loading or error flags (`packages/playground-ui`'s lint holds them to it); the page calls the hooks, draws loading and errors, and passes the data in. The components carry the names they have in nerds, and `TaskState` the board's.
+
+```ts
+<MessageList messages pending threads me typing sendMessage hasNextPage? fetchNextPage? onTaskClick? onMarkDone? placeholder? />
+<ThreadPanel task messages pending me typing sendMessage isRunning cancelRun completeTask onClose tracesHref? />
+<TasksPanel tasks onTaskClick onAddTask onClose />
+<ThreadItem message task replies onClick onMarkDone? />    // the task card, inside MessageList
+<AddTask onAddTask />                                      // inside TasksPanel
+<TaskState task />                                         // the state's words, on the card, the thread and the list
+```
+
+`cancelRun`, `completeTask` and `fetchNextPage` return promises: the button that calls one shows it is busy until it settles.
 
 ```
 client-sdks/react/src/agent/                   useBotChat, beside useChat
 client-sdks/react/src/hooks/bots/              useBots, useBotTasks
-packages/playground-ui/src/domains/bots/       MessageList, ThreadItem (the task card), ThreadPanel, TasksPanel, AddTask:
-                                               take data and callbacks, never fetch
+packages/playground-ui/src/domains/bots/       message-list, thread-item, thread-panel, tasks-panel, add-task, task-state
 packages/playground/src/pages/bots/            index.tsx (the list), bot.tsx (the page): call the hooks, pass the data in
-packages/playground/src/lib/nav/nav-items.tsx  the Bots entry
+packages/playground/src/lib/nav/nav-items.tsx  the Bots entry, shown when `@mastra/core/features` has `bots`
+packages/playground/src/domains/auth/route-permissions.ts  /bots needs `bots:read`
 packages/playground/src/App.tsx                /bots, /bots/:botId, /bots/:botId/tasks, /bots/:botId/tasks/:taskId
 ```
 
@@ -602,17 +616,31 @@ export function App() {
 function Channel() {
   const [taskId, setTaskId] = useState<string>();
   const channel = useBotChat({ botId: 'general' });
+  const { completeTask } = useBotTasks({ botId: 'general' });
 
+  if (channel.error) return <EmptyState tone="error" titleSlot="Failed to load the channel" />;
+  if (!channel.me) return <AgentChatLoadingSkeleton />;
   return (
-    <AgentPanelLayout agentId="general" rightSlot={taskId && <Thread key={taskId} taskId={taskId} />}>
-      <MessageList {...channel} onTaskClick={setTaskId} />
+    <AgentPanelLayout
+      agentId="general"
+      rightSlot={taskId && <Thread key={taskId} taskId={taskId} onClose={() => setTaskId(undefined)} />}
+      onRightClose={() => setTaskId(undefined)}
+    >
+      <MessageList
+        {...channel}
+        me={channel.me}
+        onTaskClick={setTaskId}
+        onMarkDone={completeTask}
+        placeholder="Message general"
+      />
     </AgentPanelLayout>
   );
 }
 
-function Thread({ taskId }: { taskId: string }) {
+function Thread({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const thread = useBotChat({ botId: 'general', taskId });
-  return <ThreadPanel {...thread} task={thread.message} />;
+  if (!thread.message || !thread.me) return <Skeleton className="h-5" />;
+  return <ThreadPanel {...thread} task={thread.message} me={thread.me} onClose={onClose} />;
 }
 ```
 

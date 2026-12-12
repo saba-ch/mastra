@@ -156,12 +156,12 @@ export function Tasks() {
 }
 ```
 
-| Hook                            | Returns                                                                                                                                                                                                           |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useBotChat({ botId })`         | The channel: `messages`, `pending`, `threads` (reply count and last reply per message), `me`, `sendMessage`, `isRunning`, `cancelRun`, `isLoading`, `error`, `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` |
-| `useBotChat({ botId, taskId })` | One task's thread: `message` (the task's own message), `messages` (its replies), `pending`, `me`, `sendMessage`, `isRunning`, `cancelRun`, `completeTask()`, `isLoading`, `error`                                 |
-| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                                                               |
-| `useBots()`                     | `data` (the bots)                                                                                                                                                                                                 |
+| Hook                            | Returns                                                                                                                                                                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useBotChat({ botId })`         | The channel: `messages`, `pending`, `threads` (reply count and last reply per message), `me`, `sendMessage`, `isRunning`, `typing`, `cancelRun`, `isLoading`, `error`, `hasNextPage`, `fetchNextPage`, `isFetchingNextPage` |
+| `useBotChat({ botId, taskId })` | One task's thread: `message` (the task's own message), `messages` (its replies), `pending`, `me`, `sendMessage`, `isRunning`, `typing`, `cancelRun`, `completeTask()`, `isLoading`, `error`                                 |
+| `useBotTasks({ botId })`        | `data` (the tasks with their state), `createTask({ text })`, `completeTask(taskId)`                                                                                                                                         |
+| `useBots()`                     | `data` (the bots)                                                                                                                                                                                                           |
 
 `useBotChat` follows `useChat`. The channel's `messages` are in post order. Its pages come by latest activity, so it shows only what was posted since the oldest loaded page begins, and **Load earlier** (`fetchNextPage`) only ever adds above; a task that is older but still active is in the Tasks list until then. Messages update live, and a message you send shows at once in `pending` while it is on its way. A failed one stays there; `sendMessage({ message, id })` with its `id` sends it again, and it still posts once. Each pending post is `{ id, text, taskId?, failed }`.
 

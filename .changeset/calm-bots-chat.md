@@ -10,7 +10,9 @@ import { useBotChat } from '@mastra/react';
 
 const channel = useBotChat({ botId: 'general' });
 if (!channel.me) return null;
-return <MessageList {...channel} me={channel.me} onTaskClick={setTaskId} />;
+return <MessageList {...channel} me={channel.me} taskHref={id => `/bots/general/tasks/${id}`} welcome="general" />;
 ```
 
 `AgentPanelLayout` takes `onRightClose`: on mobile its right drawer then opens whenever `rightSlot` is set, and closing it calls `onRightClose`.
+
+`ChatShell.Dock` takes `landing`: before the first message the composer sits a third up the shell under a greeting, as on the agent chat page.

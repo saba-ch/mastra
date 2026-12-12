@@ -11,7 +11,13 @@ import {
   ChatShellViewport,
 } from './chat-shell';
 
-export type { ChatShellColumnProps, ChatShellContentProps, ChatShellProps, ChatShellTurnProps } from './chat-shell';
+export type {
+  ChatShellColumnProps,
+  ChatShellContentProps,
+  ChatShellDockProps,
+  ChatShellProps,
+  ChatShellTurnProps,
+} from './chat-shell';
 
 export const ChatShell = Object.assign(ChatShellRoot, {
   Bar: ChatShellBar,

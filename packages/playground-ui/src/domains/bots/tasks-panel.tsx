@@ -8,14 +8,14 @@ import { Txt } from '@/ds/components/Txt';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
 
 export interface TasksPanelProps {
-  /** The bot's tasks, whatever their state, oldest first. */
+  /** The bot's tasks, whatever their state, oldest first as `useBotTasks` gives them; the list shows the newest first. */
   tasks: ThreadSummaryView[];
   onTaskClick: (taskId: string) => void;
   onAddTask: (text: string) => void;
   onClose: () => void;
 }
 
-/** All the bot's tasks with their state, each opening its thread, and Add task. */
+/** All the bot's tasks with their state, newest first, each opening its thread, and Add task. */
 export function TasksPanel({ tasks, onTaskClick, onAddTask, onClose }: TasksPanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -33,7 +33,7 @@ export function TasksPanel({ tasks, onTaskClick, onAddTask, onClose }: TasksPane
         ) : (
           <ThreadList aria-label="Tasks" embedded>
             <ThreadListItems>
-              {tasks.map(({ message }) => (
+              {tasks.toReversed().map(({ message }) => (
                 <ThreadListItem key={message.id} multiline onClick={() => onTaskClick(message.id)}>
                   <span className="flex min-w-0 flex-col items-start gap-1 py-1">
                     <Txt as="span" variant="body-sm" truncate className="max-w-full">

@@ -71,7 +71,7 @@ export function AgentPanelLayout({
           <PanelDrawer
             direction="right"
             label={rightDrawerLabel}
-            open={onRightClose && true}
+            open={onRightClose ? true : undefined}
             onOpenChange={open => {
               if (!open) onRightClose?.();
             }}

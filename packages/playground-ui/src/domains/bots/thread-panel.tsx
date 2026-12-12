@@ -3,7 +3,6 @@ import type { Pending } from '@mastra/react';
 import { useState } from 'react';
 import { MessageList } from './message-list';
 import { TaskState } from './task-state';
-import { AgentIndicator } from '@/ds/components/AgentIndicator';
 import { Button } from '@/ds/components/Button';
 import { Txt } from '@/ds/components/Txt';
 import { IconCrossMedium } from '@/ds/icons/central/IconCrossMedium';
@@ -18,7 +17,7 @@ export interface ThreadPanelProps {
   me: Me;
   typing: boolean;
   sendMessage: (args: { message: string; id?: string }) => void;
-  /** The task's session is working: its indicator and Stop show. */
+  /** The task's session is working: with nothing typed, the send button stops it. */
   isRunning: boolean;
   cancelRun: () => Promise<unknown>;
   /** Marks the task done, shown while it waits for a person to. */
@@ -43,7 +42,6 @@ export function ThreadPanel({
   tracesHref,
 }: ThreadPanelProps) {
   const { Link } = useLinkComponent();
-  const [stopping, setStopping] = useState(false);
   const [completing, setCompleting] = useState(false);
 
   return (
@@ -59,22 +57,6 @@ export function ThreadPanel({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {task.task && <TaskState task={task.task} />}
-          {isRunning && (
-            <>
-              <AgentIndicator state="thinking" />
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={stopping}
-                onClick={() => {
-                  setStopping(true);
-                  void cancelRun().finally(() => setStopping(false));
-                }}
-              >
-                Stop
-              </Button>
-            </>
-          )}
           <div className="ml-auto flex items-center gap-2">
             {tracesHref && (
               <Button variant="ghost" size="sm" render={<Link href={tracesHref} />}>
@@ -101,9 +83,10 @@ export function ThreadPanel({
         <MessageList
           messages={messages}
           pending={pending}
-          threads={{}}
           me={me}
           typing={typing}
+          isRunning={isRunning}
+          cancelRun={cancelRun}
           sendMessage={sendMessage}
           placeholder="Reply"
         />

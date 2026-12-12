@@ -18,6 +18,7 @@ export const RESOURCES = [
   'agents',
   'auth',
   'background-tasks',
+  'bots',
   'channels',
   'datasets',
   'embedders',
@@ -102,6 +103,8 @@ export const PERMISSION_PATTERNS = {
   'auth:*': 'auth:*',
   /** Full access to background tasks */
   'background-tasks:*': 'background-tasks:*',
+  /** Full access to bots */
+  'bots:*': 'bots:*',
   /** Full access to channels */
   'channels:*': 'channels:*',
   /** Full access to datasets */
@@ -188,6 +191,10 @@ export const PERMISSION_PATTERNS = {
   'background-tasks:execute': 'background-tasks:execute',
   /** View background tasks */
   'background-tasks:read': 'background-tasks:read',
+  /** View bots */
+  'bots:read': 'bots:read',
+  /** Create and modify bots */
+  'bots:write': 'bots:write',
   /** View channels */
   'channels:read': 'channels:read',
   /** Create and modify channels */
@@ -379,6 +386,8 @@ export const PERMISSIONS = [
   'auth:read',
   'background-tasks:execute',
   'background-tasks:read',
+  'bots:read',
+  'bots:write',
   'channels:read',
   'channels:write',
   'datasets:delete',
@@ -497,6 +506,10 @@ export const MastraFGAPermissions = {
   BACKGROUND_TASKS_EXECUTE: 'background-tasks:execute',
   /** View background tasks */
   BACKGROUND_TASKS_READ: 'background-tasks:read',
+  /** View bots */
+  BOTS_READ: 'bots:read',
+  /** Create and modify bots */
+  BOTS_WRITE: 'bots:write',
   /** View channels */
   CHANNELS_READ: 'channels:read',
   /** Create and modify channels */

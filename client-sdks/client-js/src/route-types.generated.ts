@@ -5134,6 +5134,15 @@ type Shared_Type_118 = {
   installedAt?: Date | undefined;
 };
 
+type Shared_Type_119 = {
+  /** The bot id, which is also its channel on the board */
+  id: string;
+  /** Id of the agent that runs the main session */
+  agent: string;
+  /** Id of the agent that runs every task session */
+  threadAgent: string;
+};
+
 // ============================================================================
 // Route: GET /agents
 // ============================================================================
@@ -25988,6 +25997,92 @@ export interface PutAgentControllerControllerIdSessionsSessionIdState_RouteContr
 }
 
 // ============================================================================
+// Route: GET /bots
+// ============================================================================
+export type GetBots_Response = Shared_Type_119[];
+
+export type GetBots_Request = Simplify<
+  (never extends never ? {} : { params: never }) &
+    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (never extends never ? {} : {} extends never ? { body?: never } : { body: never })
+>;
+
+export interface GetBots_RouteContract {
+  pathParams: never;
+  queryParams: never;
+  body: never;
+  request: GetBots_Request;
+  response: GetBots_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: POST /bots
+// ============================================================================
+export type PostBots_Body = {
+  /** The bot id, which is also its channel on the board: lowercase letters, digits, `_` and `-` */
+  id: string;
+  /** Id of the agent that runs the main session */
+  agent: string;
+  /** Id of the agent that runs every task session */
+  threadAgent: string;
+};
+
+export type PostBots_Response = Shared_Type_119;
+
+export type PostBots_Request = Simplify<
+  (never extends never ? {} : { params: never }) &
+    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostBots_Body extends never ? {} : {} extends PostBots_Body ? { body?: PostBots_Body } : { body: PostBots_Body })
+>;
+
+export interface PostBots_RouteContract {
+  pathParams: never;
+  queryParams: never;
+  body: PostBots_Body;
+  request: PostBots_Request;
+  response: PostBots_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
+// Route: POST /bots/:botId/abort
+// ============================================================================
+export type PostBotsBotIdAbort_PathParams = {
+  /** The bot id, which is also its channel on the board */
+  botId: string;
+};
+
+export type PostBotsBotIdAbort_Body = {
+  /** The task whose session to stop; without it, the bot's main session */
+  taskId?: string | undefined;
+};
+
+export type PostBotsBotIdAbort_Response = {
+  /** Whether a running turn was stopped */
+  aborted: boolean;
+};
+
+export type PostBotsBotIdAbort_Request = Simplify<
+  (PostBotsBotIdAbort_PathParams extends never ? {} : { params: PostBotsBotIdAbort_PathParams }) &
+    (never extends never ? {} : {} extends never ? { query?: never } : { query: never }) &
+    (PostBotsBotIdAbort_Body extends never
+      ? {}
+      : {} extends PostBotsBotIdAbort_Body
+        ? { body?: PostBotsBotIdAbort_Body }
+        : { body: PostBotsBotIdAbort_Body })
+>;
+
+export interface PostBotsBotIdAbort_RouteContract {
+  pathParams: PostBotsBotIdAbort_PathParams;
+  queryParams: never;
+  body: PostBotsBotIdAbort_Body;
+  request: PostBotsBotIdAbort_Request;
+  response: PostBotsBotIdAbort_Response;
+  responseType: 'json';
+}
+
+// ============================================================================
 // Master Route Type Map
 // ============================================================================
 export interface RouteTypes {
@@ -26452,6 +26547,9 @@ export interface RouteTypes {
   'PUT /agent-controller/:controllerId/sessions/:sessionId/permissions/tool': PutAgentControllerControllerIdSessionsSessionIdPermissionsTool_RouteContract;
   'DELETE /agent-controller/:controllerId/sessions/:sessionId/permissions/grants/categories/:category': DeleteAgentControllerControllerIdSessionsSessionIdPermissionsGrantsCategoriesCategory_RouteContract;
   'PUT /agent-controller/:controllerId/sessions/:sessionId/state': PutAgentControllerControllerIdSessionsSessionIdState_RouteContract;
+  'GET /bots': GetBots_RouteContract;
+  'POST /bots': PostBots_RouteContract;
+  'POST /bots/:botId/abort': PostBotsBotIdAbort_RouteContract;
 }
 
 export type RouteKey = keyof RouteTypes;
@@ -26821,6 +26919,13 @@ export interface Client {
   };
   '/background-tasks/stream': {
     GET: GetBackgroundTasksStream_RouteContract;
+  };
+  '/bots': {
+    GET: GetBots_RouteContract;
+    POST: PostBots_RouteContract;
+  };
+  '/bots/:botId/abort': {
+    POST: PostBotsBotIdAbort_RouteContract;
   };
   '/channels/:platform/:agentId/disconnect': {
     POST: PostChannelsPlatformAgentIdDisconnect_RouteContract;

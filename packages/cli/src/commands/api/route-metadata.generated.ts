@@ -7692,5 +7692,49 @@ export const API_ROUTE_METADATA = {
     "responseShape": {
       "kind": "single"
     }
+  },
+  "GET /bots": {
+    "method": "GET",
+    "path": "/bots",
+    "pathParams": [],
+    "queryParams": [],
+    "bodyParams": [],
+    "hasQuery": false,
+    "hasBody": false,
+    "responseShape": {
+      "kind": "array"
+    }
+  },
+  "POST /bots": {
+    "method": "POST",
+    "path": "/bots",
+    "pathParams": [],
+    "queryParams": [],
+    "bodyParams": [
+      "agent",
+      "id",
+      "threadAgent"
+    ],
+    "hasQuery": false,
+    "hasBody": true,
+    "responseShape": {
+      "kind": "single"
+    }
+  },
+  "POST /bots/:botId/abort": {
+    "method": "POST",
+    "path": "/bots/:botId/abort",
+    "pathParams": [
+      "botId"
+    ],
+    "queryParams": [],
+    "bodyParams": [
+      "taskId"
+    ],
+    "hasQuery": false,
+    "hasBody": true,
+    "responseShape": {
+      "kind": "single"
+    }
   }
 } as const;

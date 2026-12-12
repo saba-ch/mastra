@@ -533,6 +533,10 @@ export function createRouteAdapterTestSuite(config: AdapterTestSuiteConfig) {
       // route fails closed with 404. Behavior is covered by
       // packages/server/src/server/handlers/agent-controller.test.ts.
       '/agent-controller',
+      // Bot routes need `bots` in the Mastra config and a registered bot whose agents have memory.
+      // The generic test context has neither. Behavior is covered by
+      // packages/server/src/server/handlers/bots.test.ts.
+      '/bots',
     ];
     const isExcluded = (r: ServerRoute) =>
       r.deprecated ||

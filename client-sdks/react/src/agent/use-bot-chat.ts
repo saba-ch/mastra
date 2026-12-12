@@ -1,6 +1,8 @@
 import { v4 as uuid } from '@lukeed/uuid';
-import type { Me, MessageView, ThreadSummaryView } from '@mastra/core/bot';
+import type { MastraClient } from '@mastra/client-js';
+import type { Me, MessageView, ThreadSummaryView, ThreadsPage } from '@mastra/core/bot';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 
 import { useMastraClient } from '../mastra-client-context';
 
@@ -38,6 +40,15 @@ const addPost = (board: Board, message: MessageView): Board =>
     ? addMessages(board, [message])
     : addThreads(board, [{ message, replies: 0, last: null }]);
 
+/** Marks a task done as the caller, with the note its thread's agent proposed it with, read from the bot's shared messages. */
+export const completeTask = (queryClient: QueryClient, client: MastraClient, botId: string, taskId: string) => {
+  const task = queryClient.getQueryData<Board>(['bot', botId])?.messages[taskId]?.task;
+  return client.getBot(botId).completeTask({
+    taskId,
+    result: task?.blocked?.kind === 'awaiting_approval' ? task.blocked.reason : undefined,
+  });
+};
+
 /**
  * A bot's channel, or with `taskId` that task's thread, kept current by the bot's feed: a snapshot, then the
  * events after its cursor, each message's newer `version` winning. Every hook for one bot shares the messages
@@ -50,16 +61,28 @@ export const useBotChat = ({
   botId: string;
   taskId?: string;
 }): {
+  /** The channel's top-level messages, or the task's replies, oldest first. */
   messages: MessageView[];
+  /** The task's own message, with its `task`, as the board's `ThreadView` has it. Undefined for the channel. */
+  message: MessageView | undefined;
+  /** Posts on their way, shown after `messages`. A failed one stays until it is sent again with its `id`. */
   pending: Pending[];
+  /** Each top-level message by its id, with its reply count and last reply. */
   threads: Record<string, ThreadSummaryView>;
   me: Me | undefined;
+  /** Posts `message`, shown at once in `pending`. Pass a failed post's `id` to send it again; it still posts once. */
   sendMessage: (args: { message: string; id?: string }) => void;
   isRunning: boolean;
   cancelRun: () => Promise<{ aborted: boolean }>;
+  /** Marks the task done, with the note its thread's agent proposed it with as the result. */
   completeTask: () => Promise<{ task: MessageView }>;
+  /** While the first snapshot (the channel's latest page, or the thread) loads. */
+  isLoading: boolean;
+  /** Why the snapshot or the feed failed. */
+  error: Error | null;
   hasNextPage: boolean;
-  fetchNextPage: () => Promise<unknown>;
+  fetchNextPage: UseInfiniteQueryResult<InfiniteData<ThreadsPage>, Error>['fetchNextPage'];
+  isFetchingNextPage: boolean;
 } => {
   const client = useMastraClient();
   const queryClient = useQueryClient();
@@ -89,7 +112,7 @@ export const useBotChat = ({
   });
 
   const cursor = taskId ? thread.data?.cursor : posts.data?.pages[0]?.cursor;
-  const { data: board } = useQuery({
+  const feed = useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
       for await (const event of bot.events({ after: cursor, signal })) {
@@ -130,6 +153,9 @@ export const useBotChat = ({
       })),
   });
 
+  const board = feed.data;
+  const snapshot = taskId ? thread : posts;
+
   const replies: Record<string, MessageView[]> = {};
   for (const message of Object.values(board.messages).toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)))
     if (message.re) (replies[message.re] ??= []).push(message);
@@ -144,34 +170,27 @@ export const useBotChat = ({
     };
   }
 
-  const task = taskId ? board.messages[taskId]?.task : undefined;
-
   return {
-    /** The channel's top-level messages, or the task's replies, oldest first. */
     messages: taskId
       ? (replies[taskId] ?? [])
       : Object.values(threads)
           .map(listed => listed.message)
           .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    /** Posts on their way, after the messages; a failed one stays until it is sent again with its `id`. */
+    message: taskId ? board.messages[taskId] : undefined,
     pending: board.pending.filter(held => held.taskId === taskId),
-    /** Each top-level message by its id, with its reply count and last reply. */
     threads,
     me,
-    /** Posts `message`, shown at once as pending. Pass a failed post's `id` to send it again. */
     sendMessage: ({ message, id = uuid() }: { message: string; id?: string }) =>
       post({ id, text: message, taskId, failed: false }),
     isRunning: taskId
       ? !!board.messages[taskId]?.labels['thread.working']
       : Object.values(threads).some(listed => listed.message.labels.working || listed.last?.labels.working),
     cancelRun: () => bot.abortThread({ taskId }),
-    /** Marks the task done, with the note its thread's agent proposed it with as the result. */
-    completeTask: () =>
-      bot.completeTask({
-        taskId: taskId!,
-        result: task?.blocked?.kind === 'awaiting_approval' ? task.blocked.reason : undefined,
-      }),
+    completeTask: () => completeTask(queryClient, client, botId, taskId!),
+    isLoading: snapshot.isLoading,
+    error: snapshot.error ?? feed.error,
     hasNextPage: posts.hasNextPage,
-    fetchNextPage: () => posts.fetchNextPage(),
+    fetchNextPage: posts.fetchNextPage,
+    isFetchingNextPage: posts.isFetchingNextPage,
   };
 };

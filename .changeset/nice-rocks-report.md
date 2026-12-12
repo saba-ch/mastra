@@ -1,20 +1,15 @@
 ---
 '@mastra/react': minor
-'@mastra/server-adapters-test-suite': patch
-'@mastra/client-js': patch
-'@mastra/hono': patch
-'@mastra/server': patch
-'@mastra/core': patch
-'mastra': patch
 ---
 
-Added `useBotChat` for a bot's channel or one task's thread, and `useBots` and `useBotTasks` under `@mastra/react/hooks/bots`. Messages stay live through one feed per bot, and a message you send shows at once as pending.
+Added `useBotChat` for a bot's channel or one task's thread, and `useBots` and `useBotTasks` under `@mastra/react/hooks/bots`. Messages stay live through one feed per bot, and a message you send shows at once as pending. Needs `@mastra/core` 1.90.0 or later.
 
 ```tsx
 import { useBotChat } from '@mastra/react';
 import { useBotTasks } from '@mastra/react/hooks/bots';
 
-const { messages, pending, sendMessage, isRunning, cancelRun } = useBotChat({ botId: 'general' });
-const thread = useBotChat({ botId: 'general', taskId: '52' });
+const channel = useBotChat({ botId: 'general' }); // messages, pending, sendMessage, isRunning, cancelRun, error
+const thread = useBotChat({ botId: 'general', taskId: '52' }); // thread.message is the task's own message
 const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' });
+if (channel.isLoading) return <Spinner />;
 ```

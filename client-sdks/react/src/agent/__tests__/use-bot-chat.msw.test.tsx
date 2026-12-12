@@ -188,9 +188,24 @@ describe('useBotChat', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it('tells a loading, an empty and a failed channel apart', async () => {
+    serveBoard({ pages: { '': { threads: [], older: null } } });
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useBotChat({ botId: 'general' }), { wrapper });
+    expect(result.current.isLoading).toBe(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.error).toBeNull();
+
+    server.use(http.get(`${board}/threads`, () => HttpResponse.json({ error: 'unauthorized' }, { status: 401 })));
+    const failed = renderHook(() => useBotChat({ botId: 'other' }), { wrapper });
+    await waitFor(() => expect(failed.result.current.error).not.toBeNull());
+    expect(failed.result.current.isLoading).toBe(false);
+  });
+
   it("opens one feed for the channel and a task's thread, and the thread runs on its own label", async () => {
     const { send, feeds, posts } = serveBoard({
-      pages: { '': { threads: [thread(message('52'))], older: null } },
+      pages: { '': { threads: [], older: '40' } },
       threads: { '52': { message: message('52'), replies: [message('53', { re: '52' })] } },
     });
     const { wrapper } = makeWrapper();
@@ -199,6 +214,8 @@ describe('useBotChat', () => {
       { wrapper },
     );
     await waitFor(() => expect(result.current.thread.messages.map(shown => shown.id)).toEqual(['53']));
+    expect(result.current.thread.message?.id).toBe('52');
+    expect(result.current.channel.threads['52']).toBeUndefined();
 
     send({
       cursor: '101',
@@ -215,7 +232,7 @@ describe('useBotChat', () => {
 });
 
 describe('useBotTasks', () => {
-  it('marks a task done with the note its thread proposed, and refetches the tasks', async () => {
+  it("marks a task done with the note on the task's message the channel shows, and refetches the tasks", async () => {
     const awaiting = message('52', {
       task: {
         state: 'blocked',
@@ -227,8 +244,13 @@ describe('useBotTasks', () => {
     server.use(
       http.get(`${board}/tasks`, () => {
         listed++;
-        return HttpResponse.json({ tasks: [thread(awaiting)], cursor: '100' });
+        return HttpResponse.json({ tasks: [thread(message('52'))], cursor: '100' });
       }),
+      http.get(`${board}/messages/52`, () => HttpResponse.json({ message: awaiting, replies: [], cursor: '100' })),
+      http.get(
+        `${board}/events`,
+        () => new HttpResponse(new ReadableStream(), { headers: { 'content-type': 'text/event-stream' } }),
+      ),
       http.post(`${board}/tasks/52/unblock`, () => HttpResponse.json({ task: awaiting })),
       http.post(`${board}/tasks/52/claim`, () => HttpResponse.json({ claim: { epoch: 2, token: 'tok', until: '' } })),
       http.post(`${board}/tasks/52/complete`, async ({ request }) => {
@@ -237,10 +259,14 @@ describe('useBotTasks', () => {
       }),
     );
     const { wrapper } = makeWrapper();
-    const { result } = renderHook(() => useBotTasks({ botId: 'general' }), { wrapper });
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    const { result } = renderHook(
+      () => ({ tasks: useBotTasks({ botId: 'general' }), thread: useBotChat({ botId: 'general', taskId: '52' }) }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.thread.message?.task).toBeDefined());
+    await waitFor(() => expect(result.current.tasks.data).toHaveLength(1));
 
-    act(() => result.current.completeTask('52'));
+    act(() => result.current.tasks.completeTask('52'));
 
     await waitFor(() => expect(listed).toBe(2));
     expect(completed).toEqual([{ epoch: 2, token: 'tok', result: 'Fixed in auth/callback.ts.' }]);

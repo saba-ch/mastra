@@ -17,6 +17,7 @@ import { LibsqlDialect } from '@libsql/kysely-libsql';
 
 import { betterAuth } from 'better-auth';
 import type { Auth, BetterAuthOptions, Session, User } from 'better-auth';
+import { getCookies } from 'better-auth/cookies';
 import { makeSignature } from 'better-auth/crypto';
 import { getMigrations } from 'better-auth/db/migration';
 import { organization } from 'better-auth/plugins';
@@ -239,24 +240,12 @@ export class MastraAuthBetterAuth
   }
 
   /**
-   * Session cookie name, honoring Better Auth's `cookiePrefix`, a caller
-   * override via `advanced.cookies.session_token.name`, and the `__Secure-`
-   * prefix Better Auth applies when secure cookies are active.
+   * Session cookie name, as Better Auth names it from the instance's options: its `cookiePrefix`,
+   * `advanced.cookies.session_token.name`, and the `__Secure-` prefix on https or, without a
+   * `baseURL`, when `NODE_ENV` is `production`.
    */
   get sessionCookieName(): string {
-    const options = (this.#auth as { options?: { baseURL?: string; advanced?: Record<string, unknown> } } | undefined)
-      ?.options;
-    const advanced = options?.advanced as
-      | {
-          cookiePrefix?: string;
-          useSecureCookies?: boolean;
-          cookies?: { session_token?: { name?: string } };
-        }
-      | undefined;
-    const prefix = advanced?.cookiePrefix ?? 'better-auth';
-    const secure = advanced?.useSecureCookies ?? options?.baseURL?.startsWith('https://') ?? false;
-    const baseName = advanced?.cookies?.session_token?.name ?? `${prefix}.session_token`;
-    return `${secure ? '__Secure-' : ''}${baseName}`;
+    return getCookies(this.#auth?.options ?? {}).sessionToken.name;
   }
 
   // ============================================
@@ -862,8 +851,13 @@ export class MastraAuthBetterAuth
    */
   getClearSessionHeaders(): Record<string, string> {
     // Cross-site deploys set the session cookie with SameSite=None; Secure —
-    // the clearing cookie must match those attributes to overwrite it.
-    const sameSite = this.#crossSite ? 'None; Secure' : 'Lax';
+    // the clearing cookie must match those attributes to overwrite it. A browser
+    // drops a `__Secure-` cookie that comes without `Secure`.
+    const sameSite = this.#crossSite
+      ? 'None; Secure'
+      : this.sessionCookieName.startsWith('__Secure-')
+        ? 'Lax; Secure'
+        : 'Lax';
     // Clear both the session token and its signature cookie
     const cookies = [
       `${this.sessionCookieName}=; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=0`,

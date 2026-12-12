@@ -978,6 +978,30 @@ describe('MastraAuthBetterAuth', () => {
       });
       expect(provider.getClearSessionHeaders()['Set-Cookie']).toMatch(/^acme_session=/);
     });
+
+    it('clears the __Secure- session cookie Better Auth set, with the Secure it needs', async () => {
+      const provider = new MastraAuthBetterAuth({
+        auth: betterAuth({
+          secret: 'test-secret-that-is-at-least-32-chars',
+          database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+          emailAndPassword: { enabled: true },
+          advanced: { useSecureCookies: true },
+        }),
+      });
+
+      const { cookies } = await provider.signUp(
+        'ada@acme.dev',
+        'super-secure-password',
+        'ada',
+        new Request('http://localhost/'),
+      );
+      const name = cookies?.[0]?.split('=')[0];
+
+      expect(name).toBe('__Secure-better-auth.session_token');
+      expect(provider.getClearSessionHeaders()['Set-Cookie']).toMatch(
+        new RegExp(`^${name}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`),
+      );
+    });
   });
 
   describe('isOrganizationAdmin', () => {

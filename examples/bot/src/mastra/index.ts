@@ -1,3 +1,4 @@
+import { MastraAuthBetterAuth } from '@mastra/auth-better-auth';
 import { Mastra } from '@mastra/core';
 import { Agent } from '@mastra/core/agent';
 import { Bot } from '@mastra/core/bot';
@@ -44,4 +45,12 @@ export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
   bots: { general: new Bot({ agent: mainAgent, threadAgent }) },
+  server: process.env.BETTER_AUTH_SECRET
+    ? {
+        auth: new MastraAuthBetterAuth({
+          auth: (await import('./auth')).auth,
+          signUpEnabled: process.env.DISABLE_SIGN_UP !== 'true',
+        }),
+      }
+    : undefined,
 });

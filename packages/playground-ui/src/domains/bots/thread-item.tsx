@@ -51,7 +51,9 @@ export function ThreadItem({ message, task, replies, href, onMarkDone }: ThreadI
               loading={completing}
               onClick={() => {
                 setCompleting(true);
-                void onMarkDone().finally(() => setCompleting(false));
+                void onMarkDone()
+                  .catch(() => {})
+                  .finally(() => setCompleting(false));
               }}
             >
               Mark done

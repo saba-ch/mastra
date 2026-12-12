@@ -1,10 +1,19 @@
 import type { Me, MessageView, ThreadSummaryView } from '@mastra/client-js';
 import type { Pending } from '@mastra/react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { ThreadItem } from './thread-item';
 import { Button } from '@/ds/components/Button';
 import { ChatShell } from '@/ds/components/ChatShell';
-import { Composer, ComposerActions, ComposerActionsEnd, ComposerBox, ComposerInput } from '@/ds/components/Composer';
+import {
+  Composer,
+  ComposerActions,
+  ComposerActionsEnd,
+  ComposerActionsStart,
+  ComposerBox,
+  ComposerInput,
+  ComposerRing,
+} from '@/ds/components/Composer';
 import { MarkdownRenderer } from '@/ds/components/MarkdownRenderer';
 import { Message } from '@/ds/components/Message';
 import { MessageScrollerItem } from '@/ds/components/MessageScroller';
@@ -39,6 +48,8 @@ export interface MessageListProps {
   /** The bot's name: an empty list then greets with it, with the composer under the greeting. */
   welcome?: string;
   placeholder?: string;
+  /** A bar above the messages, its content in line with them. */
+  header?: ReactNode;
 }
 
 /** A channel, or a thread: its messages and task cards with the composer docked under them. */
@@ -57,6 +68,7 @@ export function MessageList({
   onMarkDone,
   welcome,
   placeholder = 'Message',
+  header,
 }: MessageListProps) {
   const [text, setText] = useState('');
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -78,11 +90,21 @@ export function MessageList({
           hasNextPage && fetchNextPage
             ? () => {
                 setLoadingEarlier(true);
-                void fetchNextPage().finally(() => setLoadingEarlier(false));
+                void fetchNextPage()
+                  .catch(() => {})
+                  .finally(() => setLoadingEarlier(false));
               }
             : undefined,
       }}
     >
+      {header && (
+        <ChatShell.Bar>
+          {/* Padded as ChatShell.Viewport is, scrollbar gutter included, so the column lines up with the messages. */}
+          <div className="[scrollbar-gutter:stable_both-edges] overflow-hidden border-b border-border px-(--chat-edge) py-3">
+            <ChatShell.Column>{header}</ChatShell.Column>
+          </div>
+        </ChatShell.Bar>
+      )}
       <ChatShell.Stage>
         <ChatShell.Viewport>
           <ChatShell.Content className={landing ? 'flex-none' : undefined}>
@@ -154,7 +176,7 @@ export function MessageList({
               </ChatShell.Transcript>
             )}
           </ChatShell.Content>
-          <ChatShell.Dock landing={landing}>
+          <ChatShell.Dock landing={landing ? 'center' : undefined}>
             {!landing && <ChatShell.ScrollButton busy={isRunning} />}
             <ChatShell.Column composer>
               <div className="flex flex-col gap-6">
@@ -176,50 +198,53 @@ export function MessageList({
                     send();
                   }}
                 >
-                  <ComposerBox>
-                    <ComposerInput
-                      aria-label={placeholder}
-                      placeholder={placeholder}
-                      value={text}
-                      onChange={event => setText(event.target.value)}
-                      onKeyDown={event => {
-                        if (event.nativeEvent.isComposing || event.key !== 'Enter' || event.shiftKey) return;
-                        event.preventDefault();
-                        send();
-                      }}
-                    />
-                    <ComposerActions>
-                      <ComposerActionsEnd>
-                        {isRunning && !text.trim() ? (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="icon-md"
-                            tooltip="Stop"
-                            aria-label="Stop"
-                            onClick={event => {
-                              // Send turns into Stop under the pointer: a double-click on Send must not stop.
-                              if (event.detail > 1) return;
-                              void cancelRun();
-                            }}
-                          >
-                            <IconStopCircle />
-                          </Button>
-                        ) : (
-                          <Button
-                            type="submit"
-                            variant="primary"
-                            size="icon-md"
-                            tooltip="Send"
-                            aria-label="Send message"
-                            disabled={!text.trim()}
-                          >
-                            <IconArrowUp />
-                          </Button>
-                        )}
-                      </ComposerActionsEnd>
-                    </ComposerActions>
-                  </ComposerBox>
+                  <ComposerRing busy={isRunning}>
+                    <ComposerBox>
+                      <ComposerInput
+                        aria-label={placeholder}
+                        placeholder={placeholder}
+                        value={text}
+                        onChange={event => setText(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.nativeEvent.isComposing || event.key !== 'Enter' || event.shiftKey) return;
+                          event.preventDefault();
+                          send();
+                        }}
+                      />
+                      <ComposerActions>
+                        <ComposerActionsStart />
+                        <ComposerActionsEnd>
+                          {isRunning && !text.trim() ? (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="icon-md"
+                              tooltip="Stop"
+                              aria-label="Stop"
+                              onClick={event => {
+                                // Send turns into Stop under the pointer: a double-click on Send must not stop.
+                                if (event.detail > 1) return;
+                                void cancelRun().catch(() => {});
+                              }}
+                            >
+                              <IconStopCircle />
+                            </Button>
+                          ) : (
+                            <Button
+                              type="submit"
+                              variant="primary"
+                              size="icon-md"
+                              tooltip="Send"
+                              aria-label="Send message"
+                              disabled={!text.trim()}
+                            >
+                              <IconArrowUp />
+                            </Button>
+                          )}
+                        </ComposerActionsEnd>
+                      </ComposerActions>
+                    </ComposerBox>
+                  </ComposerRing>
                 </Composer>
               </div>
             </ChatShell.Column>

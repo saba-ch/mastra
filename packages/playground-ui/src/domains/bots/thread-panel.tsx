@@ -44,53 +44,55 @@ export function ThreadPanel({
   const { Link } = useLinkComponent();
   const [completing, setCompleting] = useState(false);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
-        <div className="flex items-start gap-2">
-          <Txt as="h2" variant="card-title" lines={3} className="min-w-0 flex-1">
-            {task.text}
-          </Txt>
-          <Button variant="ghost" size="icon-sm" aria-label="Close thread" onClick={onClose}>
-            <IconCrossMedium />
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {task.task && <TaskState task={task.task} />}
-          <div className="ml-auto flex items-center gap-2">
-            {tracesHref && (
-              <Button variant="ghost" size="sm" render={<Link href={tracesHref} />}>
-                Traces
-              </Button>
-            )}
-            {task.task?.blocked?.kind === 'awaiting_approval' && (
-              <Button
-                variant="primary"
-                size="sm"
-                loading={completing}
-                onClick={() => {
-                  setCompleting(true);
-                  void completeTask().finally(() => setCompleting(false));
-                }}
-              >
-                Mark done
-              </Button>
-            )}
-          </div>
-        </div>
+  const header = (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start gap-2">
+        <Txt as="h2" variant="card-title" lines={3} className="min-w-0 flex-1">
+          {task.text}
+        </Txt>
+        <Button variant="ghost" size="icon-sm" aria-label="Close thread" onClick={onClose}>
+          <IconCrossMedium />
+        </Button>
       </div>
-      <div className="min-h-0 flex-1">
-        <MessageList
-          messages={messages}
-          pending={pending}
-          me={me}
-          typing={typing}
-          isRunning={isRunning}
-          cancelRun={cancelRun}
-          sendMessage={sendMessage}
-          placeholder="Reply"
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        {task.task && <TaskState task={task.task} />}
+        <div className="ml-auto flex items-center gap-2">
+          {tracesHref && (
+            <Button variant="ghost" size="sm" render={<Link href={tracesHref} />}>
+              Traces
+            </Button>
+          )}
+          {task.task?.blocked?.kind === 'awaiting_approval' && (
+            <Button
+              variant="primary"
+              size="sm"
+              loading={completing}
+              onClick={() => {
+                setCompleting(true);
+                void completeTask()
+                  .catch(() => {})
+                  .finally(() => setCompleting(false));
+              }}
+            >
+              Mark done
+            </Button>
+          )}
+        </div>
       </div>
     </div>
+  );
+
+  return (
+    <MessageList
+      messages={messages}
+      pending={pending}
+      me={me}
+      typing={typing}
+      isRunning={isRunning}
+      cancelRun={cancelRun}
+      sendMessage={sendMessage}
+      placeholder="Reply"
+      header={header}
+    />
   );
 }

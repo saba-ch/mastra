@@ -15,4 +15,4 @@ return <MessageList {...channel} me={channel.me} taskHref={id => `/bots/general/
 
 `AgentPanelLayout` takes `onRightClose`: on mobile its right drawer then opens whenever `rightSlot` is set, and closing it calls `onRightClose`.
 
-`ChatShell.Dock` takes `landing`: before the first message the composer sits a third up the shell under a greeting, as on the agent chat page.
+`ChatShell.Dock` takes `landing` (`'center'` or `'bottom'`): before the first message the composer leaves the bottom edge and sits under a greeting, as on the agent chat page, which now uses it too.

@@ -11,8 +11,7 @@
     "@mastra/docker": "latest",
     "@mastra/memory": "latest",
     "@mastra/pg": "latest",
-    "mastra": "latest",
-    "zod": "^4.6.7"
+    "mastra": "latest"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

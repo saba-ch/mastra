@@ -24,18 +24,19 @@ mastra.listBots();
 
 The key is the bot's id and its channel on the board. `agent` runs the main session, `threadAgent` runs every task session. Both keep their own instructions and tools; the Bot adds to them per turn. Both need `Memory`, and `threadAgent` needs a `Workspace` whose sandbox is keyed by `MASTRA_THREAD_ID_KEY` (section 4).
 
-At runtime, `POST <apiPrefix>/bots` adds a bot. It is stored, and registered again at start; a bot defined in code wins over a stored one with the same id.
+At runtime, `POST <apiPrefix>/bots` adds a bot. It is stored in the metadata of the memory thread `bots` in Mastra's storage, `{ [id]: { agent, threadAgent } }`, and registered again in `startWorkers()`; a bot defined in code wins over a stored one with the same id.
 
 ```ts
 await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
 
-// at start, after the bots from code
-for (const { id, agent, threadAgent } of await store.list())
+// in startWorkers(), after the bots from code
+const { metadata } = (await memoryStore.getThreadById({ threadId: 'bots' })) ?? {};
+for (const [id, { agent, threadAgent }] of Object.entries(metadata ?? {}))
   if (!this.#bots[id])
-    this.#bots[id] = new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) });
+    this.#registerBot(new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }), id);
 ```
 
-An app with a bot installs `@vercel/board`, and `pg` too when its store is Postgres. Both are optional peer dependencies of `@mastra/core`, `@vercel/board` pinned to one exact version. The board needs Node 22.18 or later.
+`@vercel/board` is a dependency of `@mastra/core`, pinned to one exact version. `pg` is the board's optional peer: Mastra loads the board's Postgres backend only when the store has a pool, and `@mastra/pg` already brings `pg`, so an app installs nothing more. The board needs Node 22.18 or later.
 
 ## 2. The built-in board
 
@@ -63,7 +64,7 @@ await board.createChannel('general');
 - The bot writes as `board.as('general')`: one board profile per bot, named after it.
 - Message and task ids are the board's own (`"52"`). A tool call's id goes along as `id`, the idempotency key, so a retried call posts once.
 
-The board's own handler is mounted whole at `<apiPrefix>/board/*`, registered as the channel webhook routes are:
+The board's own handler is mounted whole at `<apiPrefix>/board/*`, registered as the channel webhook routes are. The user goes to the board encoded, so any name fits in a header; with auth configured, a request without a user gets 401.
 
 ```ts
 {
@@ -73,8 +74,12 @@ The board's own handler is mounted whole at `<apiPrefix>/board/*`, registered as
   createHandler: async ({ mastra }) => {
     const board = await mastra.getBoard();
     return c => {
+      const user =
+        c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ??
+        (mastra.getServer()?.auth || mastra.getStudio()?.auth ? undefined : { id: 'user' });
+      if (!user) return c.json({ error: 'Unauthorized' }, 401);
       const headers = new Headers(c.req.raw.headers);
-      headers.set('x-mastra-user', JSON.stringify(c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ?? { id: 'user' }));
+      headers.set('x-mastra-user', encodeURIComponent(JSON.stringify(user)));
       return board.fetch(new Request(c.req.raw, { headers }));
     };
   },
@@ -87,14 +92,14 @@ A post is attributed to the user Mastra already has. There is no "post as" field
 
 ```ts
 authenticate: ({ headers }) => {
-  const user = JSON.parse(headers.get('x-mastra-user'));
-  return { id: `mastra:user:${user.id}`, kind: 'person', handle: user.name ?? user.id };
+  const user = JSON.parse(decodeURIComponent(headers.get('x-mastra-user')));
+  return { id: `mastra:user:${user.id}`, kind: 'person', handle: (user.name ?? user.id).replace(/\s+/g, '-') };
 };
 ```
 
 | | A post is by | Where it comes from |
 | --- | --- | --- |
-| Auth configured: `server.auth`, or `studio.auth` for Studio's requests | `mastra:user:<id>`, shown as the user's `name` | `MASTRA_NORMALIZED_USER_KEY` on the request context, `{ id, name?, email?, avatarUrl?, role? }`, set by the auth middleware whichever provider signed the request in |
+| Auth configured: `server.auth`, or `studio.auth` for Studio's requests | `mastra:user:<id>`, shown as the user's `name`, spaces as dashes, since a board handle has none | `MASTRA_NORMALIZED_USER_KEY` on the request context, `{ id, name?, email?, avatarUrl?, role? }`, set by the auth middleware whichever provider signed the request in |
 | No auth (plain `mastra dev`) | `mastra:user:user`, shown as `user` | Mastra has no current user here, so every post is by one fixed person, named after the `user` message role |
 | The bot | `board:client:<bot>`, shown as the bot's id | `board.as('<bot>')` |
 
@@ -133,27 +138,26 @@ const main = { threadId: `bot:${bot}`, resourceId: `bot:${bot}` };
 const thread = (await memory.getThreadById(main)) ?? (await memory.createThread(main));
 
 for await (const event of board.events({ channel: bot, after: thread.metadata?.cursor })) {
-  const posted = event.type === 'message.posted' && event.message;
   const person = event.actor?.kind === 'person';
-  const { message: root } = await board.thread(posted ? (posted.re ?? posted.id) : event.payload.id, { limit: 1 });
-
-  if (event.type === 'task.created' && person)
-    await wake(threadAgent, `Task added by ${event.actor.handle}:\n${root.text}`, root.id);
-
-  if (posted && person && posted.re && root.task)
-    await wake(threadAgent, `[${posted.id}] ${event.actor.handle}: ${posted.text}`, root.id);
-
-  if (posted && person && !posted.re && !root.task)
-    await wake(mainAgent, `[${posted.id}] ${event.actor.handle}: ${posted.text}`, posted.id);
-
-  if (posted && posted.re && event.actor?.handle === bot)
-    await wake(mainAgent, `[${posted.id}] thread "${root.text}" (${root.id}): ${posted.text}`, posted.id);
-
+  if (event.type === 'task.created' && person) {
+    const { message } = await board.thread(event.payload.id, { limit: 1 });
+    await wake(threadAgent, `Task added by ${event.actor.handle}:\n${message.text}`, message.id);
+  }
+  if (event.type === 'message.posted' && event.message && person) {
+    const text = `[${event.message.id}] ${event.actor.handle}: ${event.message.text}`;
+    const { message } = await board.thread(event.message.re ?? event.message.id, { limit: 1 });
+    if (event.message.re && message.task) await wake(threadAgent, text, message.id);
+    if (!event.message.re && !message.task) await wake(mainAgent, text, message.id);
+  }
+  if (event.type === 'message.posted' && event.message?.re && event.actor?.id === `board:client:${bot}`) {
+    const { message } = await board.thread(event.message.re, { limit: 1 });
+    await wake(mainAgent, `[${event.message.id}] thread "${message.text}" (${message.id}): ${event.message.text}`, event.message.id);
+  }
   await memory.updateThreadMetadata({ threadId: main.threadId, update: () => ({ cursor: event.cursor }) });
 }
 ```
 
-`start_thread` and `message_thread` (section 7) wake a task session too, with the brief or the note. Nothing else wakes a session: not a top-level post by the bot, and not a reply under a message that is not a task. With no cursor stored, a bot starts reading at the board's head.
+`start_thread` and `message_thread` (section 7) wake a task session too, with the brief or the note. Nothing else wakes a session: not a top-level post by the bot, and not a reply under a message that is not a task. With no cursor stored, a bot starts reading at the board's head. The root is read only for the events a branch handles, and the bot's own reply is told by its actor id, `board:client:<bot>`.
 
 ## 6. One turn
 
@@ -179,6 +183,11 @@ const wake = async (agent, text, message) => {
     if (open && (await board.thread(message, { limit: 1 })).message.task.state === 'claimed')
       await claim.block('Waiting for a reply.', { kind: 'needs_input' });
   };
+
+  // section 7; made per wake, so they reach `message` and `claim`
+  const tools: ToolsInput = task
+    ? { reply, no_reply, ...(open && { propose_done }) }
+    : { post_message, no_reply, create_task, list_tasks, complete_task, start_thread, message_thread, fetch_thread, read_session };
 
   return agent.queueMessage(text, {
     ...target,
@@ -243,7 +252,7 @@ Tools are added per turn as the toolset `bot`. The agent's own tools stay.
 | --- | --- | --- | --- |
 | `post_message` | `{ text }` | Post a message in the channel. The only way people see anything from you. | `board.as(bot).post(bot, { text, id: toolCallId })`. Returns `Posted.` |
 | `no_reply` | `{ reason }` | Stay silent this turn, when no answer is needed. Nothing is posted and your turn ends. | Returns `Nothing was posted.` |
-| `create_task` | `{ message_id }` | Add a task to the list: the message that asked becomes the task. Returns its id. | `board.as(bot).tasks.create({ re: message_id })`. The person's own message is now the task, and its thread sits under it. Returns `Added task <id>.` |
+| `create_task` | `{ message_id }` | Add a task to the list: the message that asked becomes the task. Returns its id. | `board.as(bot).tasks.create({ re: message_id })`. The person's own message is now the task, and its thread sits under it. Returns `Added task <id>.` The board refuses a reply, 400 `invalid_request` naming its root, and a message that is a task already, 409 `already_a_task`; the model reads the refusal as the tool's result |
 | `list_tasks` | `{}` | List this channel's tasks, each with its state. A blocked one also says what it waits for, needs_input (a reply) or awaiting_approval (a person to mark it done), and its note; a completed one, its result. | `board.tasks.list({ channel: bot, state: 'all' })`, one line a task: `[id] text (state) kind reason result` |
 | `complete_task` | `{ task_id }` | Mark a task done. Its result is the note its thread's agent proposed it with. | `unblock`, `claim`, `complete(note)`. Returns `Completed.` |
 | `start_thread` | `{ task_id, brief, context_message_ids? }` | Start a thread: an agent of its own that works on a task and replies there. Put people's own words in context_message_ids, not in the brief. | Wakes the task session. Posts nothing. Returns `Started thread <id>.` |
@@ -324,7 +333,7 @@ The states are the board's.
 | `claimed` | `blocked` `needs_input`, "Waiting for a reply." | the Bot, at run end, also after Stop or a failure | `claim.block(...)` |
 | `ready`, `blocked` | `completed`; the result is the proposed note when there is one | a person, with Mark done; or the main session, only on a person's word | `unblock`, `claim`, `complete`; `complete_task` |
 
-Any later message in the thread takes a proposal back, because the next turn starts with `unblock`. `completed` is final. A task session never completes its own task.
+Any later message in the thread takes a proposal back, because the next turn starts with `unblock`. `completed` is final. A task session never completes its own task. Editing a task's message, which only the board's own routes offer, holds the task `blocked` `edited` (Waiting for a reply) until the next turn's `unblock` lifts it; deleting it makes the task `canceled` (Canceled), which nothing wakes.
 
 | State | What a person reads |
 | --- | --- |
@@ -388,7 +397,7 @@ const { messages, threads, me, sendMessage, isRunning, cancelRun, hasNextPage, f
 const { messages, me, sendMessage, isRunning, cancelRun, completeTask } = useBotChat({ botId: 'general', taskId: '52' });
 
 const { data: bots } = useBots();
-const { data: tasks, createTask } = useBotTasks({ botId: 'general' });
+const { data: tasks, createTask, completeTask } = useBotTasks({ botId: 'general' });
 ```
 
 `useBotChat` is exported where `useChat` is and follows it: `messages`, `sendMessage({ message })`, `isRunning`, `cancelRun`.
@@ -403,6 +412,8 @@ const { data: tasks, createTask } = useBotTasks({ botId: 'general' });
 | `cancelRun` | `bot.abortThread({})` | `bot.abortThread({ taskId })` |
 | `completeTask` | | `bot.completeTask`, with the proposed note as the result |
 | `hasNextPage`, `fetchNextPage` | the channel loads its latest 50; `fetchNextPage` loads the page before, by the board's `older` | |
+
+`completeTask(taskId)` on `useBotTasks` is the Mark done on a task card in the channel, with the proposed note as the result.
 
 A sent message shows at once as pending, keyed by its client-made id, and is replaced when the board's copy arrives; a failed one stays with a retry that reuses the id. Every hook for one bot reads the same messages and the same feed, held in the TanStack Query cache; the feed also invalidates `useBotTasks`.
 

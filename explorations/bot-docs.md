@@ -194,6 +194,6 @@ This creates the channel and starts the bot. A bot created at runtime is stored 
 ## Requirements
 
 - **Memory.** Both agents need `Memory`. It holds what each agent did; the channel holds what people see.
-- **Storage.** With `PostgresStore`, the channel's data sits in the same database as the rest of Mastra; install `pg` as well. With any other store, it is kept in a local file.
+- **Storage.** With `PostgresStore`, the channel's data sits in the same database as the rest of Mastra. With any other store, it is kept in a local file.
 - **Sandbox.** `threadAgent` needs a workspace with a sandbox keyed by the thread, as in the quickstart, so each task works in its own.
 - **Node.** 22.18 or later.

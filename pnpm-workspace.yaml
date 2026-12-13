@@ -181,8 +181,6 @@ minimumReleaseAgeExclude:
   - 'mastracode'
   - '@earendil-works/pi-tui'
   - railway@3.3.1
-  # The board behind Bot, pinned to the release the Bot was built and run against.
-  - '@vercel/board@0.78.0'
   # Turso-recommended busy_timeout fix (libsql-client-ts#288/#345). Adopted
   # immediately on their guidance; pinned so the release-age gate still applies
   # to any later @libsql/client versions.

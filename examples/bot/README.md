@@ -1,6 +1,6 @@
 # Bot example
 
-A Mastra server with one bot, `general`, and a web app for its channel. People post in the channel, the bot answers, and a job becomes a task worked in its own thread and Docker sandbox. The web app shows the channel as Studio's **Bots** view does, with sign-in.
+A Mastra server with one bot, General (id `general`), and a web app for its channel. People post in the channel, the bot answers, and a job becomes a task worked in its own thread and Docker sandbox. The web app shows the channel as Studio's **Bots** view does, with sign-in.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ Fill in `.env` first:
 | `BETTER_AUTH_SECRET` | Turns on sign-in. Generate one with `openssl rand -base64 32`. Leave it empty to run without |
 | `DISABLE_SIGN_UP`    | `true` closes sign-up                                                                        |
 
-`pnpm dev` starts the Mastra server with Studio on `http://localhost:4111` and the web app on `http://localhost:4112`. Open either one, create an account and post in `general`.
+`pnpm dev` starts the Mastra server with Studio on `http://localhost:4111` and the web app on `http://localhost:4112`. Open either one, create an account and post in General.
 
 ## Sign-in
 

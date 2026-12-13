@@ -41,10 +41,12 @@ const threadAgent = new Agent({
   workspace,
 });
 
+const generalBot = new Bot({ id: 'general', name: 'General', agent: mainAgent, threadAgent });
+
 export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
-  bots: { general: new Bot({ agent: mainAgent, threadAgent }) },
+  bots: { generalBot },
   server: process.env.BETTER_AUTH_SECRET
     ? {
         auth: new MastraAuthBetterAuth({

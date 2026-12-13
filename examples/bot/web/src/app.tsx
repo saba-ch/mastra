@@ -28,7 +28,7 @@ import {
   useCurrentUser,
   useLogout,
 } from '@mastra/react/hooks/auth';
-import { useBotTasks } from '@mastra/react/hooks/bots';
+import { useBots, useBotTasks } from '@mastra/react/hooks/bots';
 import { forwardRef, useState } from 'react';
 import { Link as RouterLink, useMatch, useNavigate } from 'react-router';
 
@@ -158,6 +158,7 @@ function Channel({ userId }: { userId?: string }) {
   const tasksOpen = Boolean(useMatch('/tasks'));
   const channel = useBotChat({ botId });
   const tasks = useBotTasks({ botId });
+  const name = useBots().data?.find(bot => bot.id === botId)?.name ?? botId;
   const signOut = useLogout({ queryOptions: { onSuccess: () => window.location.assign('/') } });
 
   let panel;
@@ -202,8 +203,8 @@ function Channel({ userId }: { userId?: string }) {
         me={channel.me}
         taskHref={id => `/tasks/${id}`}
         onMarkDone={tasks.completeTask}
-        welcome={botId}
-        placeholder={`Message ${botId}`}
+        welcome={name}
+        placeholder={`Message ${name}`}
       />
     );
   }
@@ -215,7 +216,7 @@ function Channel({ userId }: { userId?: string }) {
       breadcrumbs={
         <Breadcrumb>
           <Crumb as="span" isCurrent>
-            {botId}
+            {name}
           </Crumb>
         </Breadcrumb>
       }
@@ -243,7 +244,7 @@ function Channel({ userId }: { userId?: string }) {
         </div>
       }
     >
-      <h1 className="sr-only">{botId}</h1>
+      <h1 className="sr-only">{name}</h1>
       <AgentPanelLayout
         agentId={`bot:${botId}`}
         rightSlot={panel}

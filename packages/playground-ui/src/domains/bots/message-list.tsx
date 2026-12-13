@@ -74,6 +74,15 @@ export function MessageList({
   const [text, setText] = useState('');
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const landing = Boolean(welcome) && messages.length === 0 && pending.length === 0 && !typing;
+  const handles: Record<string, string> = {
+    [me.actor]: me.handle,
+    ...Object.fromEntries(
+      messages.flatMap(message => (message.author ? [[message.by.actor, message.author.handle]] : [])),
+    ),
+  };
+  // The board stores an `@handle` it settled as `@[<actor id>]`; it reads as the handle of an author on the page.
+  const named = (text: string) =>
+    text.replace(/@\[([^\]\s]+)\]/g, (written, actor: string) => (handles[actor] ? `@${handles[actor]}` : written));
 
   const send = () => {
     if (!text.trim()) return;
@@ -131,7 +140,7 @@ export function MessageList({
                         />
                       ) : message.by.actor === me.actor ? (
                         <Message from="user" flush>
-                          <MarkdownRenderer>{message.text}</MarkdownRenderer>
+                          <MarkdownRenderer>{named(message.text)}</MarkdownRenderer>
                         </Message>
                       ) : (
                         <div className="flex flex-col items-start gap-1">
@@ -152,7 +161,7 @@ export function MessageList({
                             </Txt>
                           )}
                           <Message from="assistant" bubble flush>
-                            <MarkdownRenderer>{message.text}</MarkdownRenderer>
+                            <MarkdownRenderer>{named(message.text)}</MarkdownRenderer>
                           </Message>
                         </div>
                       )}

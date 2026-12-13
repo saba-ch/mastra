@@ -104,6 +104,20 @@ describe('Bot page', () => {
     });
   });
 
+  describe('when a message mentions someone', () => {
+    it('shows a mention of an author on the page by their handle, and leaves any other as written', async () => {
+      serveBoard(
+        page([
+          summary(message('40', { ...byAda, text: 'what is 6 times 7?' })),
+          summary(message('41', { text: '@[mastra:user:user] it is 42; @[slack:T1:U2] agrees.' })),
+        ]),
+      );
+      renderPage();
+
+      expect(await screen.findByText('@ada it is 42; @[slack:T1:U2] agrees.')).not.toBeNull();
+    });
+  });
+
   describe('when the channel has a task in every state', () => {
     it('shows each task on a line with its title and the words a person reads for its state', async () => {
       serveBoard(tasksInEveryState);

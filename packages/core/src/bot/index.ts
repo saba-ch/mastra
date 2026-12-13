@@ -81,6 +81,7 @@ export class Bot {
       requestContext.set(MASTRA_THREAD_ID_KEY, target.threadId);
       let claim: ClaimedTask;
       let posted = false;
+      const created: string[] = [];
       let nudges = 0;
 
       const end = async () => {
@@ -121,7 +122,8 @@ export class Bot {
               description: 'Post a message in the channel. The only way people see anything from you.',
               inputSchema: z.object({ text: z.string() }),
               execute: async ({ text }, context) => {
-                await board.as(this.id).post(this.id, { text, id: context.agent?.toolCallId });
+                const post = await board.as(this.id).post(this.id, { text, id: context.agent?.toolCallId });
+                await Promise.all(created.splice(0).map(id => board.label(id, { set: { message: post.id } })));
                 await board.label(message, { unset: ['typing'] });
                 return 'Posted.';
               },
@@ -129,12 +131,18 @@ export class Bot {
             no_reply: noReply,
             create_task: createTool({
               id: 'create_task',
-              description: 'Add a task to the list: the message that asked becomes the task. Returns its id.',
+              description:
+                'Add a task to the list, with the text of the message that asked for it and a short title. The next message you post shows the task above it. Returns its id.',
               inputSchema: z.object({
                 message_id: z.string().describe('The id of the message in the channel that asked for it.'),
+                title: z.string().max(60).describe('A few words that name the job, such as "Fetch top 5 HN stories".'),
               }),
-              execute: async ({ message_id }) => {
-                const { task } = await board.as(this.id).tasks.create({ re: message_id });
+              execute: async ({ message_id, title }, context) => {
+                const { message: asked } = await board.thread(message_id, { limit: 1 });
+                const { task } = await board
+                  .as(this.id)
+                  .tasks.create(this.id, { text: asked.text, labels: { title }, id: context.agent?.toolCallId });
+                created.push(task.id);
                 return `Added task ${task.id}.`;
               },
             }),

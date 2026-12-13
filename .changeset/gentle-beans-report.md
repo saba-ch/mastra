@@ -2,9 +2,11 @@
 '@mastra/client-js': minor
 ---
 
-Added `client.getBot(id)` for a bot's channel, with `client.listBots()` and `client.createBot(...)`. A page loads a snapshot, then follows the feed from its cursor; the feed reconnects from the last event by itself.
+Added `client.getBot(id)` for a bot's channel, with `client.listBots()` and `client.createBot(...)`, which return each bot's id and name. A page loads a snapshot, then follows the feed from its cursor; the feed reconnects from the last event by itself.
 
 ```ts
+await client.createBot({ id: 'support', name: 'Support', agent: 'main-agent', threadAgent: 'thread-agent' });
+
 const bot = client.getBot('general');
 
 await bot.createPost({ id: crypto.randomUUID(), text: 'the login page redirects twice, can you fix it?' });

@@ -222,6 +222,19 @@ export const Flush: Story = {
   },
 };
 
+export const Bubble: Story = {
+  render: () => (
+    <div className="flex flex-col gap-3">
+      <Message from="user">
+        <MarkdownRenderer>{question}</MarkdownRenderer>
+      </Message>
+      <Message from="assistant" bubble>
+        <MarkdownRenderer>{answer}</MarkdownRenderer>
+      </Message>
+    </div>
+  ),
+};
+
 export const LongContent: Story = {
   render: () => (
     <Message

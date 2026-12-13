@@ -10,7 +10,7 @@ import { useBotChat } from '@mastra/react';
 
 const channel = useBotChat({ botId: 'general' });
 if (!channel.me) return null;
-return <MessageList {...channel} me={channel.me} taskHref={id => `/bots/general/tasks/${id}`} welcome="general" />;
+return <MessageList {...channel} me={channel.me} taskHref={id => `/bots/general/tasks/${id}`} welcome="General" />;
 ```
 
 `AgentPanelLayout` takes `onRightClose`: on mobile its right drawer then opens whenever `rightSlot` is set, and closing it calls `onRightClose`.

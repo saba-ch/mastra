@@ -203,6 +203,34 @@ describe('useBotChat', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it("shows a task with the bot's message that starts it, though the task was posted before the oldest page's boundary", async () => {
+    serveBoard({
+      pages: {
+        '': {
+          threads: [
+            thread(message('60')),
+            thread(message('65')),
+            thread(
+              message('59', { task: { state: 'claimed' } as MessageView['task'], labels: { message: '60' } }),
+              1,
+              message('70', { re: '59' }),
+            ),
+            thread(
+              message('58', { task: { state: 'claimed' } as MessageView['task'] }),
+              1,
+              message('71', { re: '58' }),
+            ),
+          ],
+          older: '60.60',
+        },
+      },
+    });
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useBotChat({ botId: 'general' }), { wrapper });
+
+    await waitFor(() => expect(result.current.messages.map(shown => shown.id)).toEqual(['59', '60', '65']));
+  });
+
   it('tells a loading, an empty and a failed channel apart', async () => {
     serveBoard({ pages: { '': { threads: [], older: null } } });
     const { wrapper } = makeWrapper();

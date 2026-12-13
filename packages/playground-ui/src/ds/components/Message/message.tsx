@@ -13,6 +13,9 @@ export interface MessageProps extends ComponentProps<'div'> {
   /** No outer margin, for a message placed by its list's gap. By default a message spaces itself in a flowing
    * transcript: 12px above and below a user message, 12px below a message with a footer. */
   flush?: boolean;
+  /** Draws an assistant message in the user's bubble, on the left and a little wider, for a chat between people and
+   * a bot where every message is a bubble. User messages are always bubbles. */
+  bubble?: boolean;
 }
 
 export function Message({
@@ -22,11 +25,13 @@ export function Message({
   attachments,
   pending,
   flush = false,
+  bubble = false,
   children,
   className,
   ...props
 }: MessageProps) {
   const isUser = from === 'user';
+  const bubbled = isUser || bubble;
 
   return (
     <div
@@ -37,8 +42,9 @@ export function Message({
       className={cn(
         'group/message max-w-full min-w-0',
         isUser && 'ml-auto flex w-fit max-w-[70%] items-start gap-2',
-        !flush && isUser && 'my-3',
-        !flush && !isUser && footer && 'mb-3',
+        !isUser && bubble && 'mr-auto flex w-fit max-w-[85%] items-start gap-2',
+        !flush && bubbled && 'my-3',
+        !flush && !bubbled && footer && 'mb-3',
         className,
       )}
     >
@@ -54,10 +60,10 @@ export function Message({
             data-slot="message-content"
             className={cn(
               'max-w-full min-w-0 text-body-sm break-words',
-              isUser && cn(messageSurfaceStyle, 'px-4 py-2'),
-              // The user bubble sizes to its content and is already capped, so a code block may
+              bubbled && cn(messageSurfaceStyle, 'px-4 py-2'),
+              // A bubble sizes to its content and is already capped, so a code block may
               // report its longest line; contained, it reports no width and collapses to the prose.
-              isUser && '[&_[data-slot=code-block]]:[contain:none]',
+              bubbled && '[&_[data-slot=code-block]]:[contain:none]',
               isUser && pending && 'border border-dashed border-border',
               !isUser && footer && '[&>:last-child]:mb-0',
             )}

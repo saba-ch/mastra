@@ -1,5 +1,5 @@
 import { v4 as uuid } from '@lukeed/uuid';
-import type { LinkComponentProviderProps } from '@mastra/playground-ui/lib/framework';
+import type { LinkComponentPaths } from '@mastra/playground-ui/lib/framework';
 import { redirect } from 'react-router';
 import type { LoaderFunctionArgs } from 'react-router';
 
@@ -44,7 +44,7 @@ export function workspaceSkillFileLink(workspaceId?: string, skillPath?: string 
   return `${base}?${new URLSearchParams({ file })}`;
 }
 
-export const paths: LinkComponentProviderProps['paths'] = {
+export const paths: LinkComponentPaths = {
   agentLink: (agentId: string) => `/agents/${agentId}/threads/new`,
   agentToolLink: (agentId: string, toolId: string, threadId?: string) =>
     `/agents/${agentId}/threads/${threadId ?? 'new'}${toolSearch(toolId)}`,

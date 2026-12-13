@@ -8,7 +8,7 @@ import { ComposerAttachmentsProvider, useComposerAttachments } from './attachmen
 import { ComposerFileDrop } from './attachments/composer-file-drop';
 import { BracketOverlay } from './bracket-overlay';
 import { FallbackThreadInputProvider, useAgentChatFeatures, useResolvedThreadInput } from './features';
-import type { AgentChatFeatures, AgentChatSlots } from './features';
+import type { AgentChatSlots } from './features';
 import { SuggestedPromptList } from './suggested-prompt-list';
 import { TaskPanel } from './task-panel';
 import { useComposerAutofocus } from './use-composer-autofocus';
@@ -111,14 +111,6 @@ export interface ThreadProps {
   isHistoryLoading?: boolean;
   onLoadPrevious?: () => void | Promise<void>;
   isLoadingPrevious?: boolean;
-}
-
-function landingDockClasses(landing: AgentChatFeatures['landing']) {
-  // Eases with the side panels' slide, so opening one carries the landing down instead of snapping it there.
-  const base =
-    'static flex flex-1 flex-col justify-end pt-12 before:hidden transition-[padding] duration-slow ease-in-out-custom motion-reduce:transition-none';
-  if (landing === 'bottom') return `${base} pb-(--chat-gutter)`;
-  return `${base} pb-[max(--spacing(12),30dvh)]`;
 }
 
 const ThreadContent = ({
@@ -272,7 +264,7 @@ const ThreadContent = ({
             </ChatShell.Content>
             <ChatShell.Dock
               data-testid={landingShown ? 'thread-landing' : undefined}
-              className={landingShown ? landingDockClasses(features.landing) : undefined}
+              landing={landingShown ? (features.landing ?? 'center') : undefined}
             >
               {landingShown ? null : <ChatShell.ScrollButton busy={isRunning} />}
               <ChatShell.Column composer>

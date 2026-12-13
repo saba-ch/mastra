@@ -314,6 +314,11 @@ const sidebars = {
           label: 'Channels',
         },
         {
+          type: 'doc',
+          id: 'bots',
+          label: 'Bots',
+        },
+        {
           type: 'category',
           label: 'Signals',
           link: {

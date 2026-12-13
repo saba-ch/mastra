@@ -65,4 +65,6 @@ export const coreFeatures = new Set<string>([
   // on the request context (`carrySegmentSpans`), and every durable step ends
   // that pair instead of the run's first one (`segmentSpanData`).
   'durable-segment-spans',
+  // Bots: `bots` in the Mastra config, `getBot`, `getBotById`, `listBots`, `addBot` and the board at `<apiPrefix>/board`.
+  'bots',
 ]);

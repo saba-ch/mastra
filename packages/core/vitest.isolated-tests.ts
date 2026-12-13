@@ -98,6 +98,7 @@ export const isolatedTestFiles = [
   'src/auth/ee/__tests__/capabilities-rbac-binding.test.ts', // env
   'src/auth/ee/__tests__/ee-telemetry.test.ts', // vi.mock,env
   'src/background-tasks/library-mode.test.ts', // env
+  'src/bot/index.test.ts', // global: process.chdir; bot loops run until the worker ends
   'src/classifier/index.test.ts', // timers
   'src/datasets/__tests__/caller-driven-experiments.test.ts', // vi.mock
   'src/datasets/experiment/__tests__/executor.test.ts', // vi.mock

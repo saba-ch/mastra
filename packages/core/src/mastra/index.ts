@@ -1,6 +1,8 @@
 /** Docs for this @mastra/core version are bundled at node_modules/@mastra/core/dist/docs/SKILL.md. Read it before guessing APIs from these types. */
 
 import { TTLCache } from '@isaacs/ttlcache';
+import type { Board } from '@vercel/board';
+import type { PostgresOptions } from '@vercel/board/backend-postgres';
 import type { Agent } from '../agent';
 import { getExecutionClaimScope } from '../agent/durable/execution-fence';
 import {
@@ -17,6 +19,7 @@ import { isDurableAgentLike } from '../agent/types';
 import type { AgentController } from '../agent-controller';
 import { BackgroundTaskManager } from '../background-tasks';
 import type { BackgroundTaskManagerConfig } from '../background-tasks/types';
+import { Bot } from '../bot';
 import type { BundlerConfig } from '../bundler';
 import { InMemoryServerCache } from '../cache';
 import type { MastraServerCache } from '../cache';
@@ -73,7 +76,7 @@ import { NoOpObservability, noOpLoggerContext, noOpMetricsContext } from '../obs
 import { initContextStorage } from '../observability/context-storage';
 import { resolveCurrentSpan } from '../observability/utils';
 import type { Processor } from '../processors';
-import { RequestContext } from '../request-context';
+import { MASTRA_NORMALIZED_USER_KEY, RequestContext } from '../request-context';
 import type { AgentScheduleHandler } from '../schedules/define';
 import { metadataEqual, targetsEqual } from '../schedules/row-diff';
 import { Schedules } from '../schedules/schedules';
@@ -354,6 +357,7 @@ export interface Config<
   TChannels extends Record<string, ChannelProvider> = Record<string, ChannelProvider>,
   TClassifiers extends Record<string, Classifier<any>> = Record<string, Classifier<any>>,
   TKnowledge extends Record<string, Knowledge> = Record<string, Knowledge>,
+  TBots extends Record<string, Bot> = Record<string, Bot>,
 > {
   /**
    * Agents are autonomous systems that can make decisions and take actions.
@@ -572,6 +576,11 @@ export interface Config<
    * Knowledge instances registered by stable application key.
    */
   knowledge?: TKnowledge;
+
+  /**
+   * Bots registered by key. Each one is a channel on Mastra's board, named after the bot's id.
+   */
+  bots?: TBots;
 
   /**
    * Global workspace for file storage, skills, and code execution.
@@ -1110,6 +1119,7 @@ export class Mastra<
   TChannels extends Record<string, ChannelProvider> = Record<string, ChannelProvider>,
   TClassifiers extends Record<string, Classifier<any>> = Record<string, Classifier<any>>,
   TKnowledge extends Record<string, Knowledge> = Record<string, Knowledge>,
+  TBots extends Record<string, Bot> = Record<string, Bot>,
 > {
   #vectors?: TVectors;
   #agents: TAgents;
@@ -1180,6 +1190,9 @@ export class Mastra<
   #memoriesInUseSeen = new WeakSet<MastraMemory>();
   #memoriesInUsePruneAt = 64;
   #knowledge: TKnowledge;
+  #bots: TBots;
+  #botsConfigured = false;
+  #board?: Promise<Board>;
   #workspace?: Workspace;
   #workspaces: Record<string, RegisteredWorkspace> = {};
   #server?: ServerConfig;
@@ -1900,7 +1913,8 @@ export class Mastra<
       TMemory,
       TChannels,
       TClassifiers,
-      TKnowledge
+      TKnowledge,
+      TBots
     >,
   ) {
     // Register AsyncLocalStorage-backed context resolvers so that DualLogger
@@ -2125,6 +2139,7 @@ export class Mastra<
     this.#processors = {} as TProcessors;
     this.#memory = {} as TMemory;
     this.#knowledge = {} as TKnowledge;
+    this.#bots = {} as TBots;
     this.#workflows = {} as TWorkflows;
     this.#gateways = {} as Record<string, MastraModelGatewayInterface>;
 
@@ -2374,6 +2389,47 @@ export class Mastra<
           this.#logger?.error(`Failed to initialize channels for agent controller ${key}:`, err);
         });
       }
+    }
+
+    if (config?.bots) {
+      // Mounted for an app with `bots`, even `{}`, so bots added at runtime or loaded from storage are served too.
+      this.#botsConfigured = true;
+      this.#server = {
+        ...this.#server,
+        apiRoutes: [
+          ...(this.#server?.apiRoutes ?? []),
+          {
+            path: `${this.#server?.apiPrefix ?? '/api'}/board/*`,
+            method: 'ALL',
+            _mastraInternal: true,
+            createHandler:
+              async ({ mastra }) =>
+              async c => {
+                const user =
+                  c.get('requestContext').get(MASTRA_NORMALIZED_USER_KEY) ??
+                  (mastra.getServer()?.auth || mastra.getStudio()?.auth ? undefined : { id: 'user' });
+                if (!user) return c.json({ error: 'Unauthorized' }, 401);
+                const headers = new Headers(c.req.raw.headers);
+                headers.set('x-mastra-user', encodeURIComponent(JSON.stringify(user)));
+                return (await mastra.getBoard()).fetch(new Request(c.req.raw, { headers }));
+              },
+          },
+        ],
+      };
+      Object.entries(config.bots).forEach(([key, bot]) => {
+        if (bot != null) {
+          if (Object.values(this.#bots).some(registered => registered.id === bot.id)) {
+            throw new MastraError({
+              id: 'MASTRA_ADD_BOT_DUPLICATE_KEY',
+              domain: ErrorDomain.MASTRA,
+              category: ErrorCategory.USER,
+              text: `Bot with id ${bot.id} is already registered`,
+              details: { status: 409, botId: bot.id },
+            });
+          }
+          this.#registerBot(bot, key);
+        }
+      });
     }
 
     // `registerHook` adds to a module-level emitter that never drops handlers on
@@ -6314,6 +6370,123 @@ export class Mastra<
     registry[knowledgeKey] = knowledge;
   }
 
+  /** Retrieves a registered bot by the key it was registered under. */
+  public getBot<TBotKey extends keyof TBots>(key: TBotKey): TBots[TBotKey] {
+    const bot = this.#bots[key];
+    if (!bot) {
+      throw new MastraError({
+        id: 'MASTRA_GET_BOT_NOT_FOUND',
+        domain: ErrorDomain.MASTRA,
+        category: ErrorCategory.USER,
+        text: `Bot with key ${String(key)} not found`,
+        details: { status: 404, botKey: String(key), bots: Object.keys(this.#bots).join(', ') },
+      });
+    }
+    return bot;
+  }
+
+  /** Retrieves a registered bot by its id, falling back to the key it was registered under. */
+  public getBotById(id: string): Bot {
+    const bot = Object.values(this.#bots).find(bot => bot.id === id) ?? this.#bots[id];
+    if (!bot) {
+      throw new MastraError({
+        id: 'MASTRA_GET_BOT_BY_ID_NOT_FOUND',
+        domain: ErrorDomain.MASTRA,
+        category: ErrorCategory.USER,
+        text: `Bot with id ${id} not found`,
+        details: { status: 404, botId: id, bots: Object.keys(this.#bots).join(', ') },
+      });
+    }
+    return bot;
+  }
+
+  /** Returns all registered bots keyed by the key they were registered under. */
+  public listBots(): TBots {
+    return { ...this.#bots };
+  }
+
+  /**
+   * Adds a bot at runtime from the ids of its two agents, registered under its id, and stores it so it is
+   * registered again at start. A bot defined in code wins over a stored one with the same id. Needs `bots` in the config.
+   */
+  public async addBot({
+    id,
+    name,
+    agent,
+    threadAgent,
+  }: {
+    id: string;
+    name?: string;
+    agent: string;
+    threadAgent: string;
+  }): Promise<void> {
+    if (!this.#botsConfigured) {
+      throw new MastraError({
+        id: 'MASTRA_ADD_BOT_NOT_CONFIGURED',
+        domain: ErrorDomain.MASTRA,
+        category: ErrorCategory.USER,
+        text: 'Set `bots` in the Mastra config, `{}` for none, to add bots at runtime',
+        details: { status: 400, botId: id },
+      });
+    }
+    if (this.#bots[id] || Object.values(this.#bots).some(bot => bot.id === id)) {
+      throw new MastraError({
+        id: 'MASTRA_ADD_BOT_DUPLICATE_KEY',
+        domain: ErrorDomain.MASTRA,
+        category: ErrorCategory.USER,
+        text: `Bot with id ${id} is already registered`,
+        details: { status: 409, botId: id },
+      });
+    }
+    const bot = new Bot({ id, name, agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) });
+    const memory = (await this.#storage?.getStore('memory'))!;
+    (await memory.getThreadById({ threadId: 'bots' })) ??
+      (await memory.saveThread({
+        thread: { id: 'bots', resourceId: 'bots', title: 'bots', createdAt: new Date(), updatedAt: new Date() },
+      }));
+    await memory.updateThreadMetadata({ id: 'bots', update: () => ({ [id]: { name, agent, threadAgent } }) });
+    this.#registerBot(bot, id);
+    if (this.#workersStarted) await bot.start();
+  }
+
+  /** The board every bot posts on, created on first use. */
+  public getBoard(): Promise<Board> {
+    const storage = this.#storage;
+    const apiPrefix = this.#server?.apiPrefix ?? '/api';
+    this.#board ??= import('@vercel/board').then(async ({ board }) => {
+      const files = new Map<string, { data: Uint8Array; contentType: string }>();
+      return board({
+        backend:
+          storage && 'pool' in storage
+            ? (await import('@vercel/board/backend-postgres')).postgres({
+                pool: storage.pool as PostgresOptions['pool'],
+                autoMigrate: true,
+                blob: {
+                  put: async (key, data, contentType) => void files.set(key, { data, contentType }),
+                  get: async key => files.get(key) ?? null,
+                },
+              })
+            : (await import('@vercel/board/backend-local')).local(),
+        url: `http://${this.#server?.host ?? 'localhost'}:${this.#server?.port ?? 4111}${apiPrefix}/board`,
+        basePath: `${apiPrefix}/board`,
+        authenticate: ({ headers }) => {
+          const user = JSON.parse(decodeURIComponent(headers.get('x-mastra-user')!));
+          return {
+            id: `mastra:user:${user.id}`,
+            kind: 'person',
+            handle: (user.name ?? user.id).replace(/\s+/g, '-'),
+          };
+        },
+      });
+    });
+    return this.#board;
+  }
+
+  #registerBot(bot: Bot, key: string): void {
+    (this.#bots as Record<string, Bot>)[key] = bot;
+    bot.__registerMastra(this);
+  }
+
   /**
    * Retrieves a registered memory instance by its registration key.
    *
@@ -8394,6 +8567,28 @@ export class Mastra<
       await this.#loadDynamicWorkflows();
     }
 
+    if (!name && this.#botsConfigured) {
+      const { metadata } = (await (await this.#storage?.getStore('memory'))?.getThreadById({ threadId: 'bots' })) ?? {};
+      for (const [id, { name, agent, threadAgent }] of Object.entries(
+        (metadata ?? {}) as Record<string, { name?: string; agent: string; threadAgent: string }>,
+      )) {
+        if ((this.#bots as Record<string, Bot>)[id] || Object.values(this.#bots).some(bot => bot.id === id)) continue;
+        try {
+          this.#registerBot(
+            new Bot({ id, name, agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }),
+            id,
+          );
+        } catch (error) {
+          this.#logger?.error(`Stored bot ${id} was skipped: its agent is not registered`, { error });
+        }
+      }
+      await Promise.all(
+        Object.values(this.#bots).map(bot =>
+          bot.start().catch(error => this.#logger?.error(`Bot ${bot.id} did not start`, { error })),
+        ),
+      );
+    }
+
     // When explicitly starting the backgroundTasks worker (e.g.
     // `startWorkers('backgroundTasks')`), upgrade a producer-mode manager to
     // full mode so the worker can subscribe to dispatch events. Without this,
@@ -8662,6 +8857,7 @@ export class Mastra<
     // teardown still set their request flags, so a later startWorkers() can
     // honor them, but they must not resurrect workers behind a stopped instance.
     this.#workersStarted = false;
+    await Promise.all(Object.values(this.#bots).map(bot => bot.stop()));
     // Released first, so another instance can lead recovery while this one drains.
     this.#stopWorkflowRecoveryLoop?.();
     await this.#releaseRecoveryLeader();

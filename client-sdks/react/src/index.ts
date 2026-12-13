@@ -1,5 +1,7 @@
 export * from './mastra-react-provider';
 export * from './agent/hooks'; // Agent hooks
+export { useBotChat } from './agent/use-bot-chat';
+export type { Pending } from './agent/use-bot-chat';
 export * from './agent/types';
 export type { MastraClientCredentials, MastraClientProviderProps } from './mastra-client-context';
 export { useMastraClient } from './mastra-client-context';

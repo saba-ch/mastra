@@ -15,6 +15,7 @@ import { AGENTS_ROUTES } from './agents';
 import type { AgentRoutes } from './agents';
 import { AUTH_ROUTES } from './auth';
 import { BACKGROUND_TASK_ROUTES } from './background-tasks';
+import { BOTS_ROUTES } from './bots';
 import { CHANNELS_ROUTES } from './channels';
 import { CONVERSATIONS_ROUTES } from './conversations';
 import { DATASETS_ROUTES } from './datasets';
@@ -254,6 +255,7 @@ export const ALL_SERVER_ROUTES: readonly ServerRoute[] = [
   ...SCHEDULES_ROUTES,
   ...CHANNELS_ROUTES,
   ...AGENT_CONTROLLER_ROUTES,
+  ...BOTS_ROUTES,
 ];
 
 /**
@@ -297,6 +299,7 @@ export type ServerRoutes = readonly [
   ...typeof DATASETS_ROUTES,
   ...typeof EDITOR_BUILDER_ROUTES,
   ...typeof CHANNELS_ROUTES,
+  ...typeof BOTS_ROUTES,
 ];
 
 // Export route builder and OpenAPI utilities

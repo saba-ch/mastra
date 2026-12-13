@@ -119,6 +119,12 @@ const sidebars = {
     },
     {
       type: 'category',
+      label: 'Bots',
+      collapsed: true,
+      items: [{ type: 'doc', id: 'bots/bot', label: 'Bot' }],
+    },
+    {
+      type: 'category',
       label: 'Browser',
       collapsed: true,
       items: [

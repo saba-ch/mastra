@@ -213,7 +213,14 @@ export function ChatShellTurn({ opensTurn, holdsRoom, restored, className, ...pr
  * Its `ComposerInput` is the conversation's composer, the one
  * `TranscriptAnnotations` focuses.
  */
-export function ChatShellDock({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
+export type ChatShellDockProps = ComponentPropsWithoutRef<'div'> & {
+  /** Before the first message the dock is unpinned, so a greeting above the composer and the composer read as one
+   * landing: `center` sits it a third up the shell, `bottom` where an open chat docks its composer. Pair it with
+   * `flex-none` on `ChatShell.Content`. */
+  landing?: 'center' | 'bottom';
+};
+
+export function ChatShellDock({ className, landing, ...props }: ChatShellDockProps) {
   const { composerInputRef } = useChatShellRegions();
 
   return (
@@ -224,6 +231,11 @@ export function ChatShellDock({ className, ...props }: ComponentPropsWithoutRef<
           'sticky bottom-0 z-10 mt-(--chat-fade) shrink-0 pb-[calc(var(--chat-gutter)+env(safe-area-inset-bottom,0px))]',
           'before:pointer-events-none before:absolute before:inset-0 before:-z-10',
           'before:bg-(--chat-surface) before:[mask-image:linear-gradient(to_bottom,transparent,rgb(0_0_0/var(--chat-veil))_var(--chat-fade))]',
+          // Eases with the side panels' slide, so opening one carries the landing down instead of snapping it there.
+          landing &&
+            'static flex flex-1 flex-col justify-end pt-12 transition-[padding] duration-slow ease-in-out-custom before:hidden motion-reduce:transition-none',
+          landing === 'center' && 'pb-[max(--spacing(12),30dvh)]',
+          landing === 'bottom' && 'pb-(--chat-gutter)',
           className,
         )}
         {...props}

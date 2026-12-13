@@ -8,6 +8,7 @@ import {
   Workflow,
   Vector,
   Knowledge,
+  Bot,
   Factory,
   FactoryWeb,
   BaseResource,
@@ -716,6 +717,32 @@ export class MastraClient extends BaseResource {
    */
   public getKnowledge(knowledgeKey: string) {
     return new Knowledge(this.options, knowledgeKey);
+  }
+
+  /**
+   * Lists the registered bots, from code and created at runtime
+   * @returns Promise containing each bot's id, its name and the ids of its two agents
+   */
+  public listBots(): Promise<RouteResponse<'GET /bots'>> {
+    return this.request('/bots');
+  }
+
+  /**
+   * Adds a bot from the ids of two registered agents; it is stored and registered again after a restart
+   * @param params - The bot's id, also its channel on the board, its optional name and its agents' ids
+   * @returns Promise containing the bot
+   */
+  public createBot(params: Body<'POST /bots'>): Promise<RouteResponse<'POST /bots'>> {
+    return this.request('/bots', { method: 'POST', body: params });
+  }
+
+  /**
+   * Gets a bot's channel: its posts, tasks, threads and live feed
+   * @param botId - The bot's id
+   * @returns Bot resource
+   */
+  public getBot(botId: string) {
+    return new Bot(this.options, botId);
   }
 
   /**

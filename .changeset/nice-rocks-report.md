@@ -2,7 +2,7 @@
 '@mastra/react': minor
 ---
 
-Added `useBotChat` for a bot's channel or one task's thread, and `useBots` and `useBotTasks` under `@mastra/react/hooks/bots`. Messages stay live through one feed per bot, and a message you send shows at once as pending. Needs `@mastra/core` 1.90.0 or later.
+Added `useBotChat` for a bot's channel or one task's thread, and `useBots` (each bot's id and name) and `useBotTasks` under `@mastra/react/hooks/bots`. Messages stay live through one feed per bot, and a message you send shows at once as pending. Needs `@mastra/core` 1.90.0 or later.
 
 ```tsx
 import { useBotChat } from '@mastra/react';

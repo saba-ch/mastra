@@ -95,7 +95,7 @@ A post is from whoever is signed in. There is nothing to fill in.
 | No auth (plain `mastra dev`)                                | One local person   |
 | The bot                                                     | The bot            |
 
-Every message carries its author, and the agents are told who wrote it. Studio draws the channel like the agent chat: your messages and the bot's show no name, and a message another signed-in person wrote shows theirs.
+Every message carries its author, and the agents are told who wrote it. Studio draws every message as a bubble: your messages and the bot's show no name, and a message another signed-in person wrote shows theirs above it.
 
 With auth configured, every bot and channel route needs a signed-in user, so nobody can read the channel, post, add a task or stop a run without one. Any auth provider works. For people who sign in with an email and a password stored in your own database, use Better Auth (`@mastra/auth-better-auth`); `examples/bot` shows it.
 
@@ -231,7 +231,7 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 
 **Bots** in the sidebar lists your bots. A bot's page has:
 
-- **The channel** in the centre, drawn like the agent chat: the bot's answers on the left, your messages on the right, task cards in the flow of messages, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
+- **The channel** in the centre, as a chat in bubbles: the bot's answers on the left, your messages on the right, task cards in the flow of messages, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
 - **A task's thread** in a panel on the right when you click a task card or a task in the Tasks list: the task with its state and **Mark done** when it is ready, as on the card, then its messages and its own composer, with **Stop** while the task's agent runs.
 - **Tasks**, in the same panel: every task with its state, newest first, and **Add task**.
 - **Traces**, a link to the traces of the agent behind the channel or the thread.

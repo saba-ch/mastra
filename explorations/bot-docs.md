@@ -239,7 +239,7 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 
 **Bots** in the sidebar lists your bots by name, or by id for a bot without one. A bot's page has:
 
-- **The channel** in the centre, as a chat in bubbles: the bot's answers on the left, your messages on the right, each task as a line above the bot's message that starts it, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
+- **The channel** in the centre, as a chat in bubbles: the bot's answers on the left, your messages on the right, each task as the bot's own message with a line above it, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
 - **A task's thread** in a panel on the right when you click a task's line or a task in the Tasks list: the task's title, its state, the note it was proposed done with, and **Mark done** when it is ready, as on the line, then its messages and its own composer, with **Stop** while the task's agent runs.
 - **Tasks**, in the same panel: every task with its state, newest first, and **Add task**.
 - **Traces**, a link to the traces of the agent behind the channel or the thread.

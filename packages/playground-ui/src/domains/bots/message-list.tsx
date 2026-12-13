@@ -1,4 +1,4 @@
-import type { Me, MessageView, ThreadSummaryView } from '@mastra/client-js';
+import type { Me, MessageView } from '@mastra/client-js';
 import type { Pending } from '@mastra/react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -20,16 +20,18 @@ import { MessageScrollerItem } from '@/ds/components/MessageScroller';
 import { PendingIndicator } from '@/ds/components/PendingIndicator';
 import { Skeleton } from '@/ds/components/Skeleton';
 import { Txt } from '@/ds/components/Txt';
+import { IconArrowCornerDownRight } from '@/ds/icons/central/IconArrowCornerDownRight';
 import { IconArrowUp } from '@/ds/icons/central/IconArrowUp';
 import { IconStopCircle } from '@/ds/icons/central/IconStopCircle';
 
 export interface MessageListProps {
-  /** The channel's top-level messages, or a thread's replies, oldest first. */
+  /**
+   * The channel's top-level messages, or a thread's replies, oldest first. A task whose label `message` names one of
+   * them is drawn on a line above that message; any other task on a line of its own, where it was posted.
+   */
   messages: MessageView[];
   /** Posts on their way, shown after the messages. A failed one offers Retry. */
   pending: Pending[];
-  /** Each top-level message's reply count, by its id. */
-  threads?: Record<string, ThreadSummaryView>;
   /** The viewer: their own posts sit on the right. */
   me: Me;
   /** The bot is writing: a typing indicator closes the list. */
@@ -43,7 +45,7 @@ export interface MessageListProps {
   fetchNextPage?: () => Promise<unknown>;
   /** Where a task's thread opens. */
   taskHref?: (taskId: string) => string;
-  /** Marks a task done from its card. */
+  /** Marks a task done from its line. */
   onMarkDone?: (taskId: string) => Promise<unknown>;
   /** The bot's name: an empty list then greets with it, with the composer under the greeting. */
   welcome?: string;
@@ -52,11 +54,10 @@ export interface MessageListProps {
   header?: ReactNode;
 }
 
-/** A channel, or a thread: its messages and task cards with the composer docked under them. */
+/** A channel, or a thread: its messages and task lines with the composer docked under them. */
 export function MessageList({
   messages,
   pending,
-  threads,
   me,
   typing,
   isRunning,
@@ -73,6 +74,9 @@ export function MessageList({
   const [text, setText] = useState('');
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const landing = Boolean(welcome) && messages.length === 0 && pending.length === 0 && !typing;
+  const shown = new Set(messages.map(message => message.id));
+  const lines = messages.filter(message => message.task && shown.has(message.labels.message ?? ''));
+  const started = Object.groupBy(lines, line => line.labels.message ?? '');
 
   const send = () => {
     if (!text.trim()) return;
@@ -119,34 +123,53 @@ export function MessageList({
             {!landing && (
               <ChatShell.Transcript className="flex-1">
                 <div className="flex flex-1 flex-col gap-4 py-4">
-                  {messages.map(message => (
-                    <MessageScrollerItem key={message.id} messageId={message.id}>
-                      {message.task ? (
-                        <ThreadItem
-                          message={message}
-                          task={message.task}
-                          replies={threads?.[message.id]?.replies ?? 0}
-                          href={taskHref?.(message.id)}
-                          onMarkDone={onMarkDone && (() => onMarkDone(message.id))}
-                        />
-                      ) : message.by.actor === me.actor ? (
-                        <Message from="user" flush>
-                          <MarkdownRenderer>{message.text}</MarkdownRenderer>
-                        </Message>
-                      ) : (
-                        <div className="flex flex-col items-start gap-1">
-                          {message.author?.kind === 'person' && (
-                            <Txt as="span" variant="label" tone="muted">
-                              {message.author.name ?? message.author.handle}
-                            </Txt>
-                          )}
-                          <Message from="assistant" bubble flush>
+                  {messages
+                    .filter(message => !lines.includes(message))
+                    .map(message => (
+                      <MessageScrollerItem key={message.id} messageId={message.id}>
+                        {message.task ? (
+                          <ThreadItem
+                            message={message}
+                            task={message.task}
+                            href={taskHref?.(message.id)}
+                            onMarkDone={onMarkDone && (() => onMarkDone(message.id))}
+                          />
+                        ) : message.by.actor === me.actor ? (
+                          <Message from="user" flush>
                             <MarkdownRenderer>{message.text}</MarkdownRenderer>
                           </Message>
-                        </div>
-                      )}
-                    </MessageScrollerItem>
-                  ))}
+                        ) : (
+                          <div className="flex flex-col items-start gap-1">
+                            {started[message.id]?.map(
+                              line =>
+                                line.task && (
+                                  <div key={line.id} className="flex max-w-full min-w-0 items-center gap-1.5 pl-3">
+                                    <IconArrowCornerDownRight
+                                      aria-hidden
+                                      tone="muted"
+                                      className="size-icon-xs shrink-0"
+                                    />
+                                    <ThreadItem
+                                      message={line}
+                                      task={line.task}
+                                      href={taskHref?.(line.id)}
+                                      onMarkDone={onMarkDone && (() => onMarkDone(line.id))}
+                                    />
+                                  </div>
+                                ),
+                            )}
+                            {message.author?.kind === 'person' && (
+                              <Txt as="span" variant="label" tone="muted">
+                                {message.author.name ?? message.author.handle}
+                              </Txt>
+                            )}
+                            <Message from="assistant" bubble flush>
+                              <MarkdownRenderer>{message.text}</MarkdownRenderer>
+                            </Message>
+                          </div>
+                        )}
+                      </MessageScrollerItem>
+                    ))}
                   {pending.map(post => (
                     <MessageScrollerItem key={post.id} messageId={post.id}>
                       <Message

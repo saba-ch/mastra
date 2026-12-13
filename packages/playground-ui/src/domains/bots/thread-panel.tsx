@@ -27,7 +27,10 @@ export interface ThreadPanelProps {
   tracesHref?: string;
 }
 
-/** A task's thread: the task with its state and Mark done, its replies, and a composer to reply in it. */
+/**
+ * A task's thread: the task's title, what was asked, its state, the note it was proposed done with or its result, and
+ * Mark done; then its replies, and a composer to reply in it.
+ */
 export function ThreadPanel({
   task,
   messages,
@@ -43,17 +46,23 @@ export function ThreadPanel({
 }: ThreadPanelProps) {
   const { Link } = useLinkComponent();
   const [completing, setCompleting] = useState(false);
+  const note = task.task?.blocked?.kind === 'awaiting_approval' ? task.task.blocked.reason : task.task?.result;
 
   const header = (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2">
         <Txt as="h2" variant="card-title" lines={3} className="min-w-0 flex-1">
-          {task.text}
+          {task.labels.title ?? task.text}
         </Txt>
         <Button variant="ghost" size="icon-sm" aria-label="Close thread" onClick={onClose}>
           <IconCrossMedium />
         </Button>
       </div>
+      {task.labels.title && (
+        <Txt variant="body-sm" tone="muted" lines={3}>
+          {task.text}
+        </Txt>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {task.task && <TaskState task={task.task} />}
         <div className="ml-auto flex items-center gap-2">
@@ -79,6 +88,11 @@ export function ThreadPanel({
           )}
         </div>
       </div>
+      {note && (
+        <Txt variant="caption" tone="muted" lines={3}>
+          {note}
+        </Txt>
+      )}
     </div>
   );
 

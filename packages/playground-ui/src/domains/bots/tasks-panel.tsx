@@ -37,7 +37,7 @@ export function TasksPanel({ tasks, onTaskClick, onAddTask, onClose }: TasksPane
                 <ThreadListItem key={message.id} multiline onClick={() => onTaskClick(message.id)}>
                   <span className="flex min-w-0 flex-col items-start gap-1 py-1">
                     <Txt as="span" variant="body-sm" truncate className="max-w-full">
-                      {message.text}
+                      {message.labels.title ?? message.text}
                     </Txt>
                     {message.task && <TaskState task={message.task} />}
                   </span>

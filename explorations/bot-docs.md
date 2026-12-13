@@ -75,7 +75,7 @@ Both agents keep their own instructions, tools and model. The bot adds what they
 
 **In the channel.** The main agent sees every post, with the name of who wrote it. It answers questions and small requests directly. When people are talking to each other, it stays silent. People see only what the bot posts; its reasoning stays private.
 
-**Tasks.** When a post asks for a job that takes more than a quick answer, the bot makes a task of it, with a short title, and starts work on it. The task shows as one line, its title and its state, above the bot's message that starts it; your post stays as you wrote it, and the work happens in the task's thread. You can also add a task yourself from the Tasks list: it shows as the same line where you added it.
+**Tasks.** When a post asks for a job that takes more than a quick answer, the bot makes that post a task, with a short title, and starts work on it. Your post still shows as you wrote it, and the task shows as one line, its title and its state, above the bot's message that starts it. The work happens in the thread under your post. You can also add a task yourself from the Tasks list: it shows as the same line where you added it.
 
 **Threads.** A task's thread is where its agent works. The agent has its own sandbox with a shell and files that stay between turns, and it posts in the thread when it has something you need. Reply in the thread to talk to that agent directly. When it posts, the main agent tells the channel the result in a few lines.
 

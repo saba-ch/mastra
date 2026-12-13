@@ -28,7 +28,7 @@ export interface ThreadPanelProps {
 }
 
 /**
- * A task's thread: the task's title, what was asked, its state, the note it was proposed done with or its result, and
+ * A task's thread: the task's title, its state, the note it was proposed done with or its result, and
  * Mark done; then its replies, and a composer to reply in it.
  */
 export function ThreadPanel({
@@ -58,11 +58,6 @@ export function ThreadPanel({
           <IconCrossMedium />
         </Button>
       </div>
-      {task.labels.title && (
-        <Txt variant="body-sm" tone="muted" lines={3}>
-          {task.text}
-        </Txt>
-      )}
       <div className="flex flex-wrap items-center gap-2">
         {task.task && <TaskState task={task.task} />}
         <div className="ml-auto flex items-center gap-2">

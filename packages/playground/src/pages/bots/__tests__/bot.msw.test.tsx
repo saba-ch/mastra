@@ -116,7 +116,7 @@ describe('Bot page', () => {
       expect(within(await line('Ship the release')).getByText('Done')).not.toBeNull();
     });
 
-    it("puts each line above the bot's message that starts the task, and leaves the asking message and later messages plain", async () => {
+    it("puts each line above the bot's message that is the task, and leaves the asking message and later messages plain", async () => {
       serveBoard(tasksInEveryState);
       renderPage();
 
@@ -301,14 +301,13 @@ describe('Bot page', () => {
   });
 
   describe('when the address is a task thread', () => {
-    it('opens the thread with the title, the request, the note, its replies, Mark done and a reply composer', async () => {
+    it('opens the thread with the title, the note, its replies, Mark done and a reply composer', async () => {
       serveBoard(tasksInEveryState);
       renderPage('/bots/general/tasks/52');
 
       const panel =
         (await screen.findByRole('heading', { name: 'Fix the login redirect' })).parentElement?.parentElement ??
         document.body;
-      expect(within(panel).getByText(awaitingTask.text)).not.toBeNull();
       expect(within(panel).getByText('The callback ran twice; fixed in auth/callback.ts.')).not.toBeNull();
       expect(within(panel).getByText('Ready to mark done')).not.toBeNull();
       expect(within(panel).getByRole('button', { name: 'Mark done' })).not.toBeNull();

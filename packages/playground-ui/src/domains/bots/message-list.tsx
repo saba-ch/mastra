@@ -26,9 +26,8 @@ import { IconStopCircle } from '@/ds/icons/central/IconStopCircle';
 
 export interface MessageListProps {
   /**
-   * The channel's top-level messages, or a thread's replies, oldest first. A task the bot made, which carries a
-   * `title` label, stays a plain message, and its line is drawn above the message its label `message` names; a task
-   * without a title, one a person added, is drawn as a line of its own.
+   * The channel's top-level messages, or a thread's replies, oldest first. A task the bot made, its own message with
+   * a `title` label, is drawn with its line above it; a task without a title, one a person added, as a line alone.
    */
   messages: MessageView[];
   /** Posts on their way, shown after the messages. A failed one offers Retry. */
@@ -75,10 +74,6 @@ export function MessageList({
   const [text, setText] = useState('');
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const landing = Boolean(welcome) && messages.length === 0 && pending.length === 0 && !typing;
-  const started = Object.groupBy(
-    messages.filter(message => message.task && message.labels.message),
-    line => line.labels.message ?? '',
-  );
 
   const send = () => {
     if (!text.trim()) return;
@@ -140,23 +135,16 @@ export function MessageList({
                         </Message>
                       ) : (
                         <div className="flex flex-col items-start gap-1">
-                          {started[message.id]?.map(
-                            line =>
-                              line.task && (
-                                <div key={line.id} className="flex max-w-full min-w-0 items-center gap-1.5 pl-3">
-                                  <IconArrowCornerDownRight
-                                    aria-hidden
-                                    tone="muted"
-                                    className="size-icon-xs shrink-0"
-                                  />
-                                  <ThreadItem
-                                    message={line}
-                                    task={line.task}
-                                    href={taskHref?.(line.id)}
-                                    onMarkDone={onMarkDone && (() => onMarkDone(line.id))}
-                                  />
-                                </div>
-                              ),
+                          {message.task && (
+                            <div className="flex max-w-full min-w-0 items-center gap-1.5 pl-3">
+                              <IconArrowCornerDownRight aria-hidden tone="muted" className="size-icon-xs shrink-0" />
+                              <ThreadItem
+                                message={message}
+                                task={message.task}
+                                href={taskHref?.(message.id)}
+                                onMarkDone={onMarkDone && (() => onMarkDone(message.id))}
+                              />
+                            </div>
                           )}
                           {message.author?.kind === 'person' && (
                             <Txt as="span" variant="label" tone="muted">

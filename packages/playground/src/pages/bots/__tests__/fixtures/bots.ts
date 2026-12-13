@@ -8,7 +8,10 @@ import type {
   ThreadsPage,
 } from '@mastra/client-js';
 
-export const bots: RouteResponse<'GET /bots'> = [{ id: 'general', agent: 'main-agent', threadAgent: 'thread-agent' }];
+export const bots: RouteResponse<'GET /bots'> = [
+  { id: 'general', name: 'General', agent: 'main-agent', threadAgent: 'thread-agent' },
+  { id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' },
+];
 
 export const me: Me = {
   actor: 'mastra:user:user',

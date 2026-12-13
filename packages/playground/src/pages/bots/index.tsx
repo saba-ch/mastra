@@ -30,7 +30,7 @@ function BotsBody() {
       </DataList.Top>
       {bots.map(bot => (
         <DataList.RowLink key={bot.id} to={`/bots/${bot.id}`} LinkComponent={Link}>
-          <DataList.NameCell>{bot.id}</DataList.NameCell>
+          <DataList.NameCell>{bot.name ?? bot.id}</DataList.NameCell>
           <DataList.TextCell>{bot.agent}</DataList.TextCell>
           <DataList.TextCell>{bot.threadAgent}</DataList.TextCell>
         </DataList.RowLink>

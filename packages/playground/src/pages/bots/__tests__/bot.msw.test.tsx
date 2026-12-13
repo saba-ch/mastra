@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import Bot from '../bot';
 import {
   awaitingTask,
+  bots,
   byAda,
   byBen,
   me,
@@ -31,6 +32,7 @@ function LocationProbe() {
 
 const serveBoard = (threads: ThreadsPage) =>
   server.use(
+    http.get(`${TEST_BASE_URL}/api/bots`, () => HttpResponse.json(bots)),
     http.get(`${board}/me`, () => HttpResponse.json(me)),
     http.get(`${board}/threads`, () => HttpResponse.json(threads)),
     http.get(`${board}/messages/52`, () => HttpResponse.json(thread)),
@@ -61,6 +63,16 @@ const card = async (text: string) =>
   (await screen.findByRole('link', { name: `Open the thread of ${text}` })).parentElement ?? document.body;
 
 describe('Bot page', () => {
+  describe('when the bot has a name', () => {
+    it('shows the name in the breadcrumb and the composer', async () => {
+      serveBoard(page([]));
+      renderPage();
+
+      expect(await screen.findByRole('textbox', { name: 'Message General' })).not.toBeNull();
+      expect(screen.getByRole('link', { name: 'Bots' }).closest('nav')?.textContent).toContain('General');
+    });
+  });
+
   describe('when the channel has a post by the viewer and an answer by the bot', () => {
     it("puts the viewer's own post on the right and the bot's answer on the left, neither with a name", async () => {
       serveBoard(
@@ -213,7 +225,7 @@ describe('Bot page', () => {
       );
       renderPage();
 
-      const composer = await screen.findByRole('textbox', { name: 'Message general' });
+      const composer = await screen.findByRole('textbox', { name: 'Message General' });
       fireEvent.change(composer, { target: { value: 'hello' } });
       fireEvent.keyDown(composer, { key: 'Enter' });
       expect(await screen.findByText('hello')).not.toBeNull();
@@ -259,7 +271,7 @@ describe('Bot page', () => {
       serveBoard(page([]));
       renderPage();
 
-      expect(await screen.findByRole('heading', { name: 'What can general do for you today?' })).not.toBeNull();
+      expect(await screen.findByRole('heading', { name: 'What can General do for you today?' })).not.toBeNull();
     });
   });
 

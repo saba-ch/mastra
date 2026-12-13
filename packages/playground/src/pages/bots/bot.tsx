@@ -8,7 +8,7 @@ import { MessageList } from '@mastra/playground-ui/domains/bots/message-list';
 import { TasksPanel } from '@mastra/playground-ui/domains/bots/tasks-panel';
 import { ThreadPanel } from '@mastra/playground-ui/domains/bots/thread-panel';
 import { useBotChat } from '@mastra/react';
-import { useBotTasks } from '@mastra/react/hooks/bots';
+import { useBots, useBotTasks } from '@mastra/react/hooks/bots';
 import { Link, useMatch, useNavigate, useParams } from 'react-router';
 import { PageBreadcrumbs } from '@/components/ui/page-breadcrumbs';
 import { navCrumb } from '@/domains/navigation/crumbs';
@@ -79,6 +79,7 @@ function Channel({ botId }: { botId: string }) {
   const tasksOpen = Boolean(useMatch('/bots/:botId/tasks'));
   const channel = useBotChat({ botId });
   const { completeTask } = useBotTasks({ botId });
+  const name = useBots().data?.find(bot => bot.id === botId)?.name ?? botId;
 
   let panel;
   if (taskId) panel = <Thread key={taskId} botId={botId} taskId={taskId} />;
@@ -103,8 +104,8 @@ function Channel({ botId }: { botId: string }) {
         me={channel.me}
         taskHref={id => `/bots/${botId}/tasks/${id}`}
         onMarkDone={completeTask}
-        welcome={botId}
-        placeholder={`Message ${botId}`}
+        welcome={name}
+        placeholder={`Message ${name}`}
       />
     );
   }
@@ -113,7 +114,7 @@ function Channel({ botId }: { botId: string }) {
     <PageLayout
       variant="page"
       body="fixed"
-      breadcrumbs={<PageBreadcrumbs crumbs={[navCrumb('/bots'), { id: 'bot', label: botId }]} />}
+      breadcrumbs={<PageBreadcrumbs crumbs={[navCrumb('/bots'), { id: 'bot', label: name }]} />}
       headerActions={
         <div className="flex items-center gap-2">
           <Button
@@ -134,7 +135,7 @@ function Channel({ botId }: { botId: string }) {
         </div>
       }
     >
-      <h1 className="sr-only">{botId}</h1>
+      <h1 className="sr-only">{name}</h1>
       <AgentPanelLayout
         agentId={`bot:${botId}`}
         rightSlot={panel}

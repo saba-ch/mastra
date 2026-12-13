@@ -19,12 +19,13 @@ const renderPage = () =>
   );
 
 describe('Bots page', () => {
-  describe('when the app has a bot', () => {
-    it('links each bot to its channel', async () => {
+  describe('when the app has bots', () => {
+    it('shows each bot by its name, or its id without one, and links it to its channel by its id', async () => {
       server.use(http.get(`${TEST_BASE_URL}/api/bots`, () => HttpResponse.json(bots)));
       renderPage();
 
-      expect((await screen.findByRole('link', { name: /general/ })).getAttribute('href')).toBe('/bots/general');
+      expect((await screen.findByRole('link', { name: /General/ })).getAttribute('href')).toBe('/bots/general');
+      expect(screen.getByRole('link', { name: /support/ }).getAttribute('href')).toBe('/bots/support');
     });
   });
 

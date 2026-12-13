@@ -76,8 +76,8 @@ beforeAll(async () => {
     agents,
     bots: Object.fromEntries(
       ['wakes', 'quiet', 'broken'].map(bot => [
-        bot,
-        new Bot({ agent: agents[`${bot}-main`]!, threadAgent: agents[`${bot}-thread`]! }),
+        `${bot}Bot`,
+        new Bot({ id: bot, agent: agents[`${bot}-main`]!, threadAgent: agents[`${bot}-thread`]! }),
       ]),
     ),
   });
@@ -216,8 +216,8 @@ describe('Bot', () => {
       for (const instance of restarted) await instance.stopWorkers();
     });
 
-    it('answers at once, is registered again at the next start, and a bot from code with the same id wins', async () => {
-      await mastra.addBot({ id: 'support', agent: 'wakes-main', threadAgent: 'wakes-thread' });
+    it('answers at once, is registered again with its name at the next start, and a bot from code with the same id wins', async () => {
+      await mastra.addBot({ id: 'support', name: 'Support', agent: 'wakes-main', threadAgent: 'wakes-thread' });
       const { message } = await asAda('/messages', { channel: 'support', text: 'is the status page up?' });
       await vi.waitFor(
         async () =>
@@ -235,18 +235,23 @@ describe('Bot', () => {
       });
       restarted.push(fromStorage);
       await fromStorage.startWorkers();
-      expect(fromStorage.getBot('support').threadAgent.id).toBe('wakes-thread');
+      expect(fromStorage.getBotById('support')).toMatchObject({ id: 'support', name: 'Support' });
+      expect(fromStorage.getBotById('support').threadAgent.id).toBe('wakes-thread');
       await fromStorage.stopWorkers();
 
-      const codeBot = new Bot({ agent: agent('wakes-thread'), threadAgent: agent('wakes-main') });
+      const codeBot = new Bot({ id: 'support', agent: agent('wakes-thread'), threadAgent: agent('wakes-main') });
       const fromCode = new Mastra({
         storage,
         agents: { main: agent('wakes-main'), thread: agent('wakes-thread') },
-        bots: { support: codeBot },
+        bots: { supportBot: codeBot },
       });
       restarted.push(fromCode);
       await fromCode.startWorkers();
-      expect(fromCode.getBot('support')).toBe(codeBot);
+      expect(fromCode.listBots()).toEqual({ supportBot: codeBot });
+      expect(fromCode.getBotById('support')).toBe(codeBot);
+      await expect(
+        fromCode.addBot({ id: 'support', agent: 'wakes-main', threadAgent: 'wakes-thread' }),
+      ).rejects.toMatchObject({ id: 'MASTRA_ADD_BOT_DUPLICATE_KEY' });
     });
 
     it('a stored bot whose agent is gone is skipped, and the rest still start', async () => {

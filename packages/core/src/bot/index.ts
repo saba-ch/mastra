@@ -22,13 +22,27 @@ export type {
 
 /** A chat channel on Mastra's board, answered by two agents. */
 export class Bot {
+  id: string;
+  name?: string;
   agent: Agent<any, any, any, any>;
   threadAgent: Agent<any, any, any, any>;
   #mastra?: Mastra;
   #controller?: AbortController;
   #loop?: Promise<void>;
 
-  constructor({ agent, threadAgent }: { agent: Agent<any, any, any, any>; threadAgent: Agent<any, any, any, any> }) {
+  constructor({
+    id,
+    name,
+    agent,
+    threadAgent,
+  }: {
+    id: string;
+    name?: string;
+    agent: Agent<any, any, any, any>;
+    threadAgent: Agent<any, any, any, any>;
+  }) {
+    this.id = id;
+    this.name = name;
     this.agent = agent;
     this.threadAgent = threadAgent;
   }
@@ -37,16 +51,16 @@ export class Bot {
     this.#mastra = mastra;
   }
 
-  /** Follows the channel `bot` from its stored cursor until `stop()`, and resolves once it is reading. */
-  async start(bot: string): Promise<void> {
+  /** Follows the bot's channel from its stored cursor until `stop()`, and resolves once it is reading. */
+  async start(): Promise<void> {
     if (this.#controller) return;
     const mastra = this.#mastra!;
     const controller = new AbortController();
     this.#controller = controller;
     const board = await mastra.getBoard();
-    await board.createChannel(bot);
+    await board.createChannel(this.id);
     const memory = (await this.agent.getMemory())!;
-    const resourceId = `bot:${bot}`;
+    const resourceId = `bot:${this.id}`;
     const main = { threadId: resourceId, resourceId };
     const thread = (await memory.getThreadById(main)) ?? (await memory.createThread(main));
 
@@ -82,7 +96,7 @@ export class Bot {
               description: 'Post a message in your thread. The only way people see anything from you.',
               inputSchema: z.object({ text: z.string() }),
               execute: async ({ text }, context) => {
-                await board.as(bot).reply(message, { text, id: context.agent?.toolCallId });
+                await board.as(this.id).reply(message, { text, id: context.agent?.toolCallId });
                 await board.label(message, { unset: ['thread.typing'] });
                 return 'Posted.';
               },
@@ -107,7 +121,7 @@ export class Bot {
               description: 'Post a message in the channel. The only way people see anything from you.',
               inputSchema: z.object({ text: z.string() }),
               execute: async ({ text }, context) => {
-                await board.as(bot).post(bot, { text, id: context.agent?.toolCallId });
+                await board.as(this.id).post(this.id, { text, id: context.agent?.toolCallId });
                 await board.label(message, { unset: ['typing'] });
                 return 'Posted.';
               },
@@ -120,7 +134,7 @@ export class Bot {
                 message_id: z.string().describe('The id of the message in the channel that asked for it.'),
               }),
               execute: async ({ message_id }) => {
-                const { task } = await board.as(bot).tasks.create({ re: message_id });
+                const { task } = await board.as(this.id).tasks.create({ re: message_id });
                 return `Added task ${task.id}.`;
               },
             }),
@@ -130,7 +144,7 @@ export class Bot {
                 "List this channel's tasks, each with its state. A blocked one also says what it waits for, needs_input (a reply) or awaiting_approval (a person to mark it done), and its note; a completed one, its result.",
               inputSchema: z.object({}),
               execute: async () => {
-                const { tasks } = await board.tasks.list({ channel: bot, state: 'all' });
+                const { tasks } = await board.tasks.list({ channel: this.id, state: 'all' });
                 return tasks
                   .map(({ message }) =>
                     [
@@ -151,8 +165,8 @@ export class Bot {
               inputSchema: z.object({ task_id: z.string() }),
               execute: async ({ task_id }) => {
                 const { message } = await board.thread(task_id, { limit: 1 });
-                await board.as(bot).tasks.unblock(task_id);
-                const claim = await board.as(bot).tasks.claim(task_id);
+                await board.as(this.id).tasks.unblock(task_id);
+                const claim = await board.as(this.id).tasks.claim(task_id);
                 await claim.complete(
                   message.task?.blocked?.kind === 'awaiting_approval' ? message.task.blocked.reason : undefined,
                 );
@@ -254,8 +268,8 @@ export class Bot {
               if (stepNumber !== 0) return;
               await board.label(message, { set: { [labels[0]!]: 'true', [labels[1]!]: 'true' } });
               if (!open) return;
-              await board.as(bot).tasks.unblock(message);
-              claim = await board.as(bot).tasks.claim(message, { lease: 3600 });
+              await board.as(this.id).tasks.unblock(message);
+              claim = await board.as(this.id).tasks.claim(message, { lease: 3600 });
             },
             stopWhen: hasToolCall('no_reply'),
             onIterationComplete: async ({ toolResults, isFinal, finishReason }) => {
@@ -281,7 +295,7 @@ export class Bot {
     const reading = new Promise<void>(resolve => (onState = resolve));
     this.#loop = (async () => {
       for await (const event of board.events(
-        { channel: bot, after: thread.metadata?.cursor as string | undefined },
+        { channel: this.id, after: thread.metadata?.cursor as string | undefined },
         { signal: controller.signal, onState },
       )) {
         const person = event.actor?.kind === 'person';
@@ -295,7 +309,7 @@ export class Bot {
           if (event.message.re && message.task && !message.deleted) await wake(this.threadAgent, text, message.id);
           if (!event.message.re && !message.task) await wake(this.agent, text, message.id);
         }
-        if (event.type === 'message.posted' && event.message?.re && event.actor?.id === `board:client:${bot}`) {
+        if (event.type === 'message.posted' && event.message?.re && event.actor?.id === `board:client:${this.id}`) {
           const { message } = await board.thread(event.message.re, { limit: 1 });
           await wake(
             this.agent,
@@ -307,7 +321,7 @@ export class Bot {
       }
     })()
       .catch(error => {
-        if (!controller.signal.aborted) mastra.getLogger()?.error(`Bot ${bot} stopped`, { error });
+        if (!controller.signal.aborted) mastra.getLogger()?.error(`Bot ${this.id} stopped`, { error });
       })
       .finally(onState);
     await reading;

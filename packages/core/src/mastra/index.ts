@@ -578,7 +578,7 @@ export interface Config<
   knowledge?: TKnowledge;
 
   /**
-   * Bots registered by id. Each one is a channel on Mastra's board, named after its id.
+   * Bots registered by key. Each one is a channel on Mastra's board, named after the bot's id.
    */
   bots?: TBots;
 
@@ -6361,7 +6361,7 @@ export class Mastra<
     registry[knowledgeKey] = knowledge;
   }
 
-  /** Retrieves a registered bot by its id. */
+  /** Retrieves a registered bot by the key it was registered under. */
   public getBot<TBotKey extends keyof TBots>(key: TBotKey): TBots[TBotKey] {
     const bot = this.#bots[key];
     if (!bot) {
@@ -6369,23 +6369,48 @@ export class Mastra<
         id: 'MASTRA_GET_BOT_NOT_FOUND',
         domain: ErrorDomain.MASTRA,
         category: ErrorCategory.USER,
-        text: `Bot with id ${String(key)} not found`,
-        details: { status: 404, botId: String(key), availableIds: Object.keys(this.#bots).join(', ') },
+        text: `Bot with key ${String(key)} not found`,
+        details: { status: 404, botKey: String(key), bots: Object.keys(this.#bots).join(', ') },
       });
     }
     return bot;
   }
 
-  /** Returns all registered bots keyed by id. */
+  /** Retrieves a registered bot by its id, falling back to the key it was registered under. */
+  public getBotById(id: string): Bot {
+    const bot = Object.values(this.#bots).find(bot => bot.id === id) ?? this.#bots[id];
+    if (!bot) {
+      throw new MastraError({
+        id: 'MASTRA_GET_BOT_BY_ID_NOT_FOUND',
+        domain: ErrorDomain.MASTRA,
+        category: ErrorCategory.USER,
+        text: `Bot with id ${id} not found`,
+        details: { status: 404, botId: id, bots: Object.keys(this.#bots).join(', ') },
+      });
+    }
+    return bot;
+  }
+
+  /** Returns all registered bots keyed by the key they were registered under. */
   public listBots(): TBots {
     return { ...this.#bots };
   }
 
   /**
-   * Adds a bot at runtime from the ids of its two agents, and stores it so it is registered again
-   * at start. A bot defined in code wins over a stored one with the same id. Needs `bots` in the config.
+   * Adds a bot at runtime from the ids of its two agents, registered under its id, and stores it so it is
+   * registered again at start. A bot defined in code wins over a stored one with the same id. Needs `bots` in the config.
    */
-  public async addBot({ id, agent, threadAgent }: { id: string; agent: string; threadAgent: string }): Promise<void> {
+  public async addBot({
+    id,
+    name,
+    agent,
+    threadAgent,
+  }: {
+    id: string;
+    name?: string;
+    agent: string;
+    threadAgent: string;
+  }): Promise<void> {
     if (!this.#botsConfigured) {
       throw new MastraError({
         id: 'MASTRA_ADD_BOT_NOT_CONFIGURED',
@@ -6395,7 +6420,7 @@ export class Mastra<
         details: { status: 400, botId: id },
       });
     }
-    if (this.#bots[id]) {
+    if (this.#bots[id] || Object.values(this.#bots).some(bot => bot.id === id)) {
       throw new MastraError({
         id: 'MASTRA_ADD_BOT_DUPLICATE_KEY',
         domain: ErrorDomain.MASTRA,
@@ -6404,15 +6429,15 @@ export class Mastra<
         details: { status: 409, botId: id },
       });
     }
-    const bot = new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) });
+    const bot = new Bot({ id, name, agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) });
     const memory = (await this.#storage?.getStore('memory'))!;
     (await memory.getThreadById({ threadId: 'bots' })) ??
       (await memory.saveThread({
         thread: { id: 'bots', resourceId: 'bots', title: 'bots', createdAt: new Date(), updatedAt: new Date() },
       }));
-    await memory.updateThreadMetadata({ id: 'bots', update: () => ({ [id]: { agent, threadAgent } }) });
+    await memory.updateThreadMetadata({ id: 'bots', update: () => ({ [id]: { name, agent, threadAgent } }) });
     this.#registerBot(bot, id);
-    if (this.#workersStarted) await bot.start(id);
+    if (this.#workersStarted) await bot.start();
   }
 
   /** The board every bot posts on, created on first use. */
@@ -6448,8 +6473,8 @@ export class Mastra<
     return this.#board;
   }
 
-  #registerBot(bot: Bot, id: string): void {
-    (this.#bots as Record<string, Bot>)[id] = bot;
+  #registerBot(bot: Bot, key: string): void {
+    (this.#bots as Record<string, Bot>)[key] = bot;
     bot.__registerMastra(this);
   }
 
@@ -8535,13 +8560,13 @@ export class Mastra<
 
     if (!name && this.#botsConfigured) {
       const { metadata } = (await (await this.#storage?.getStore('memory'))?.getThreadById({ threadId: 'bots' })) ?? {};
-      for (const [id, { agent, threadAgent }] of Object.entries(
-        (metadata ?? {}) as Record<string, { agent: string; threadAgent: string }>,
+      for (const [id, { name, agent, threadAgent }] of Object.entries(
+        (metadata ?? {}) as Record<string, { name?: string; agent: string; threadAgent: string }>,
       )) {
-        if ((this.#bots as Record<string, Bot>)[id]) continue;
+        if ((this.#bots as Record<string, Bot>)[id] || Object.values(this.#bots).some(bot => bot.id === id)) continue;
         try {
           this.#registerBot(
-            new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }),
+            new Bot({ id, name, agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }),
             id,
           );
         } catch (error) {
@@ -8549,8 +8574,8 @@ export class Mastra<
         }
       }
       await Promise.all(
-        Object.entries(this.#bots).map(([id, bot]) =>
-          bot.start(id).catch(error => this.#logger?.error(`Bot ${id} did not start`, { error })),
+        Object.values(this.#bots).map(bot =>
+          bot.start().catch(error => this.#logger?.error(`Bot ${bot.id} did not start`, { error })),
         ),
       );
     }

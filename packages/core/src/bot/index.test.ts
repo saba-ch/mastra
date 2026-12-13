@@ -228,7 +228,7 @@ describe('Bot', () => {
   });
 
   describe('a task the main session makes', () => {
-    it('is a task of its own with the asking text and a title, and the first post after it carries its line; later posts carry none', async () => {
+    it('is the asking message, with a title and the id of the first post after it, which carries its line; later posts carry none', async () => {
       const asking = await asAda('/messages', {
         channel: 'tasks',
         text: 'the login page redirects twice, can you fix it?',
@@ -249,12 +249,8 @@ describe('Bot', () => {
       const started = posts.find(post => post.text.startsWith('On it'))!;
 
       expect(tasks.map(({ message }) => message)).toMatchObject([
-        {
-          text: 'the login page redirects twice, can you fix it?',
-          labels: { title: 'Fix the login redirect', message: started.id },
-        },
+        { id: asking.message.id, labels: { title: 'Fix the login redirect', message: started.id } },
       ]);
-      expect((await board.thread(asking.message.id, { limit: 1 })).message.task).toBeUndefined();
 
       await asAda('/messages', { channel: 'tasks', text: 'thanks!' });
       await vi.waitFor(async () => {

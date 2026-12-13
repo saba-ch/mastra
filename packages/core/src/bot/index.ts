@@ -132,16 +132,14 @@ export class Bot {
             create_task: createTool({
               id: 'create_task',
               description:
-                'Add a task to the list, with the text of the message that asked for it and a short title. The next message you post shows the task above it. Returns its id.',
+                'Add a task to the list, with a short title: the message that asked becomes the task. The next message you post shows the task above it. Returns its id.',
               inputSchema: z.object({
                 message_id: z.string().describe('The id of the message in the channel that asked for it.'),
                 title: z.string().max(60).describe('A few words that name the job, such as "Fetch top 5 HN stories".'),
               }),
-              execute: async ({ message_id, title }, context) => {
-                const { message: asked } = await board.thread(message_id, { limit: 1 });
-                const { task } = await board
-                  .as(this.id)
-                  .tasks.create(this.id, { text: asked.text, labels: { title }, id: context.agent?.toolCallId });
+              execute: async ({ message_id, title }) => {
+                const { task } = await board.as(this.id).tasks.create({ re: message_id });
+                await board.label(task.id, { set: { title } });
                 created.push(task.id);
                 return `Added task ${task.id}.`;
               },

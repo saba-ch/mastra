@@ -75,7 +75,7 @@ Both agents keep their own instructions, tools and model. The bot adds what they
 
 **In the channel.** The main agent sees every post, with the name of who wrote it. It answers questions and small requests directly. When people are talking to each other, it stays silent. People see only what the bot posts; its reasoning stays private.
 
-**Tasks.** When a post asks for a job that takes more than a quick answer, the bot makes that post a task, with a short title, and starts work on it. Your post still shows as you wrote it, and the task shows as one line, its title and its state, above the bot's message that starts it. The work happens in the thread under your post. You can also add a task yourself from the Tasks list: it shows as the same line where you added it.
+**Tasks.** When a post asks for a job that takes more than a quick answer, the bot answers that it's starting on it and makes its own message the task, with a short title. Your post stays as you wrote it. The task shows as one line, its title and its state, above the bot's message, and the work happens in the thread under that message. The task's agent gets your own words. You can also add a task yourself from the Tasks list: it shows as the same line where you added it.
 
 **Threads.** A task's thread is where its agent works. The agent has its own sandbox with a shell and files that stay between turns, and it posts in the thread when it has something you need. Reply in the thread to talk to that agent directly. When it posts, the main agent tells the channel the result in a few lines.
 
@@ -240,7 +240,7 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 **Bots** in the sidebar lists your bots by name, or by id for a bot without one. A bot's page has:
 
 - **The channel** in the centre, as a chat in bubbles: the bot's answers on the left, your messages on the right, each task as a line above the bot's message that starts it, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
-- **A task's thread** in a panel on the right when you click a task's line or a task in the Tasks list: the task's title, what was asked, its state, the note it was proposed done with, and **Mark done** when it is ready, as on the line, then its messages and its own composer, with **Stop** while the task's agent runs.
+- **A task's thread** in a panel on the right when you click a task's line or a task in the Tasks list: the task's title, its state, the note it was proposed done with, and **Mark done** when it is ready, as on the line, then its messages and its own composer, with **Stop** while the task's agent runs.
 - **Tasks**, in the same panel: every task with its state, newest first, and **Add task**.
 - **Traces**, a link to the traces of the agent behind the channel or the thread.
 

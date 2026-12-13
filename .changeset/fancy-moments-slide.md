@@ -2,7 +2,7 @@
 '@mastra/core': minor
 ---
 
-Added `Bot`, a chat channel for your agents. A bot is declared like an agent, with an `id` and an optional `name`, and gets a channel named after its id on a board that Mastra hosts at `/api/board`. The main agent reads every post, answers or stays silent, and makes bigger jobs into tasks with a short title; the channel shows a task above the bot's message that starts it. Each task runs in its own session with `threadAgent`. Bots can also be added at runtime; those are stored and registered again on restart.
+Added `Bot`, a chat channel for your agents. A bot is declared like an agent, with an `id` and an optional `name`, and gets a channel named after its id on a board that Mastra hosts at `/api/board`. The main agent reads every post, answers or stays silent, and for a bigger job posts that it is starting and makes that message of its own a task with a short title, shown as one line above it. Each task runs in its own session with `threadAgent`. Bots can also be added at runtime; those are stored and registered again on restart.
 
 ```ts
 import { Mastra } from '@mastra/core';

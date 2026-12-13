@@ -59,8 +59,10 @@ const renderPage = (entry = '/bots/general') =>
     { router: { initialEntries: [entry] } },
   );
 
-const card = async (text: string) =>
-  (await screen.findByRole('link', { name: `Open the thread of ${text}` })).parentElement ?? document.body;
+const line = async (title: string) =>
+  (await screen.findByRole('link', { name: `Open the thread of ${title}` })).parentElement ?? document.body;
+
+const bubble = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-slot="message"]');
 
 describe('Bot page', () => {
   describe('when the bot has a name', () => {
@@ -103,31 +105,54 @@ describe('Bot page', () => {
   });
 
   describe('when the channel has a task in every state', () => {
-    it('shows each card with the words a person reads for its state', async () => {
+    it('shows each task on a line with its title and the words a person reads for its state', async () => {
       serveBoard(tasksInEveryState);
       renderPage();
 
-      expect(within(await card('rotate the staging keys')).getByText('To do')).not.toBeNull();
-      expect(within(await card('update the changelog')).getByText('Working')).not.toBeNull();
-      expect(within(await card(awaitingTask.text)).getByText('Ready to mark done')).not.toBeNull();
-      expect(within(await card('check the backup job')).getByText('Waiting for a reply')).not.toBeNull();
-      expect(within(await card('ship the release')).getByText('Done')).not.toBeNull();
+      expect(within(await line('Rotate the staging keys')).getByText('To do')).not.toBeNull();
+      expect(within(await line('Update the changelog')).getByText('Working')).not.toBeNull();
+      expect(within(await line('Fix the login redirect')).getByText('Ready to mark done')).not.toBeNull();
+      expect(within(await line('Check the backup job')).getByText('Waiting for a reply')).not.toBeNull();
+      expect(within(await line('Ship the release')).getByText('Done')).not.toBeNull();
     });
 
-    it('shows the note and Mark done on the card waiting to be marked done, and the result on the done one', async () => {
+    it("puts each line above the bot's message that starts the task, and leaves the asking message and later messages plain", async () => {
       serveBoard(tasksInEveryState);
       renderPage();
 
-      const awaiting = within(await card(awaitingTask.text));
-      expect(awaiting.getByText('The callback ran twice; fixed in auth/callback.ts.')).not.toBeNull();
-      expect(awaiting.getByText('3 replies')).not.toBeNull();
-      expect(awaiting.getByRole('button', { name: 'Mark done' })).not.toBeNull();
-      expect(within(await card('ship the release')).getByText('Released 1.2.0.')).not.toBeNull();
+      const fix = await line('Fix the login redirect');
+      expect(fix.parentElement?.nextElementSibling).toBe(bubble('On it. I started a thread for this.'));
+      expect(within(bubble('the login page redirects twice, can you fix it?')!).queryByRole('link')).toBeNull();
+      expect(
+        bubble('Done. The callback ran twice; the fix is in auth/callback.ts.')?.previousElementSibling,
+      ).toBeNull();
+      expect(screen.getAllByRole('link', { name: /^Open the thread of / })).toHaveLength(6);
+    });
+
+    it('shows Mark done only on the line of the task waiting to be marked done, and no note or reply count', async () => {
+      serveBoard(tasksInEveryState);
+      renderPage();
+
+      expect(within(await line('Fix the login redirect')).getByRole('button', { name: 'Mark done' })).not.toBeNull();
       expect(screen.getAllByRole('button', { name: 'Mark done' })).toHaveLength(1);
+      expect(screen.queryByText('The callback ran twice; fixed in auth/callback.ts.')).toBeNull();
+      expect(screen.queryByText('3 replies')).toBeNull();
     });
   });
 
-  describe('when Mark done is pressed twice on a card before the first settles', () => {
+  describe('when a person added a task from the Tasks panel', () => {
+    it('shows it in the channel on a line of its own, titled with its text, where it was added', async () => {
+      serveBoard(tasksInEveryState);
+      renderPage();
+
+      const added = await line('rename the bucket');
+      expect(within(added).getByText('To do')).not.toBeNull();
+      expect(added.closest('[data-slot="message"]')).toBeNull();
+      expect(added.parentElement?.querySelector('[data-slot="message"]')).toBeNull();
+    });
+  });
+
+  describe('when Mark done is pressed twice on a line before the first settles', () => {
     it('completes the task once', async () => {
       serveBoard(tasksInEveryState);
       const completed = vi.fn<() => void>();
@@ -145,7 +170,7 @@ describe('Bot page', () => {
       );
       renderPage();
 
-      const markDone = within(await card(awaitingTask.text)).getByRole('button', { name: 'Mark done' });
+      const markDone = within(await line('Fix the login redirect')).getByRole('button', { name: 'Mark done' });
       fireEvent.click(markDone);
       await waitFor(() => expect(completed).toHaveBeenCalled());
       fireEvent.click(markDone);
@@ -156,7 +181,7 @@ describe('Bot page', () => {
     });
   });
 
-  describe('when Mark done on a card fails', () => {
+  describe('when Mark done on a line fails', () => {
     it('leaves Mark done ready to press again', async () => {
       serveBoard(tasksInEveryState);
       server.use(
@@ -164,7 +189,7 @@ describe('Bot page', () => {
       );
       renderPage();
 
-      const markDone = within(await card(awaitingTask.text)).getByRole('button', { name: 'Mark done' });
+      const markDone = within(await line('Fix the login redirect')).getByRole('button', { name: 'Mark done' });
       fireEvent.click(markDone);
       await waitFor(() => expect(markDone.getAttribute('aria-busy')).toBe('true'));
 
@@ -172,7 +197,7 @@ describe('Bot page', () => {
     });
   });
 
-  describe('when Mark done is pressed on a card', () => {
+  describe('when Mark done is pressed on a line', () => {
     it('completes the task with the note it was proposed with', async () => {
       serveBoard(tasksInEveryState);
       const completed = vi.fn<(body: unknown) => void>();
@@ -188,7 +213,7 @@ describe('Bot page', () => {
       );
       renderPage();
 
-      fireEvent.click(within(await card(awaitingTask.text)).getByRole('button', { name: 'Mark done' }));
+      fireEvent.click(within(await line('Fix the login redirect')).getByRole('button', { name: 'Mark done' }));
 
       await waitFor(() =>
         expect(completed).toHaveBeenCalledWith({
@@ -200,12 +225,12 @@ describe('Bot page', () => {
     });
   });
 
-  describe('when a card is clicked', () => {
+  describe('when a line is clicked', () => {
     it("opens the task's thread at its address", async () => {
       serveBoard(tasksInEveryState);
       renderPage();
 
-      fireEvent.click(await screen.findByRole('link', { name: `Open the thread of ${awaitingTask.text}` }));
+      fireEvent.click(await screen.findByRole('link', { name: 'Open the thread of Fix the login redirect' }));
 
       await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/bots/general/tasks/52'));
     });
@@ -276,12 +301,15 @@ describe('Bot page', () => {
   });
 
   describe('when the address is a task thread', () => {
-    it('opens the thread with the task, its replies, Mark done and a reply composer', async () => {
+    it('opens the thread with the title, the request, the note, its replies, Mark done and a reply composer', async () => {
       serveBoard(tasksInEveryState);
       renderPage('/bots/general/tasks/52');
 
       const panel =
-        (await screen.findByRole('heading', { name: awaitingTask.text })).parentElement?.parentElement ?? document.body;
+        (await screen.findByRole('heading', { name: 'Fix the login redirect' })).parentElement?.parentElement ??
+        document.body;
+      expect(within(panel).getByText(awaitingTask.text)).not.toBeNull();
+      expect(within(panel).getByText('The callback ran twice; fixed in auth/callback.ts.')).not.toBeNull();
       expect(within(panel).getByText('Ready to mark done')).not.toBeNull();
       expect(within(panel).getByRole('button', { name: 'Mark done' })).not.toBeNull();
       expect(await screen.findByText('Found it: the callback runs twice.')).not.toBeNull();
@@ -295,7 +323,14 @@ describe('Bot page', () => {
       renderPage('/bots/general/tasks');
 
       const rows = within(await screen.findByRole('navigation', { name: 'Tasks' })).getAllByRole('button');
-      expect(rows.map(row => row.textContent?.split(' ')[0])).toEqual(['ship', 'check', 'the', 'update', 'rotate']);
+      expect(rows.map(row => row.textContent?.split(' ')[0])).toEqual([
+        'rename',
+        'Ship',
+        'Check',
+        'Fix',
+        'Update',
+        'Rotate',
+      ]);
     });
 
     it('adds a task a person wrote', async () => {

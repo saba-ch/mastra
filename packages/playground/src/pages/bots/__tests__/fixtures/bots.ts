@@ -88,33 +88,55 @@ export const page = (threads: ThreadSummaryView[], older: string | null = null):
 });
 
 export const awaitingTask = message('52', {
-  ...byAda,
   text: 'the login page redirects twice, can you fix it?',
+  labels: { title: 'Fix the login redirect', message: '72' },
   task: task({
     state: 'blocked',
     blocked: { kind: 'awaiting_approval', reason: 'The callback ran twice; fixed in auth/callback.ts.' },
   }),
 });
 
+/** Each task the bot made from a message of ada's, with a title, and its line on the bot's message that starts it. */
 export const tasksInEveryState: ThreadsPage = page([
-  summary(message('50', { ...byAda, text: 'rotate the staging keys', task: task({}) })),
-  summary(message('51', { ...byAda, text: 'update the changelog', task: task({ state: 'claimed' }) }), 1),
+  summary(message('40', { ...byAda, text: 'the login page redirects twice, can you fix it?' })),
+  summary(
+    message('50', {
+      text: 'rotate the staging keys',
+      labels: { title: 'Rotate the staging keys', message: '70' },
+      task: task({}),
+    }),
+  ),
+  summary(
+    message('51', {
+      text: 'update the changelog',
+      labels: { title: 'Update the changelog', message: '71' },
+      task: task({ state: 'claimed' }),
+    }),
+    1,
+  ),
   summary(awaitingTask, 3),
   summary(
     message('53', {
-      ...byAda,
       text: 'check the backup job',
+      labels: { title: 'Check the backup job', message: '73' },
       task: task({ state: 'blocked', blocked: { kind: 'needs_input', reason: 'Waiting for a reply.' } }),
     }),
   ),
   summary(
     message('54', {
-      ...byAda,
       text: 'ship the release',
+      labels: { title: 'Ship the release', message: '74' },
       task: task({ state: 'completed', result: 'Released 1.2.0.' }),
     }),
     2,
   ),
+  summary(message('55', { ...byAda, text: 'rename the bucket', task: task({ by: 'mastra:user:user' }) })),
+  summary(message('70', { text: 'On it: rotating the keys.' })),
+  summary(message('71', { text: 'On it: updating the changelog.' })),
+  summary(message('72', { text: 'On it. I started a thread for this.' })),
+  summary(message('73', { text: 'On it: checking the backup job.' })),
+  summary(message('74', { text: 'On it: shipping the release.' })),
+  summary(message('80', { text: 'Done. The callback ran twice; the fix is in auth/callback.ts.' })),
 ]);
 
 export const thread: ThreadView = {
@@ -126,4 +148,7 @@ export const thread: ThreadView = {
   cursor: '100',
 };
 
-export const tasks: TasksPage = { tasks: tasksInEveryState.threads, cursor: '100' };
+export const tasks: TasksPage = {
+  tasks: tasksInEveryState.threads.filter(({ message }) => message.task),
+  cursor: '100',
+};

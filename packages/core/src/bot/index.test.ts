@@ -68,16 +68,27 @@ beforeAll(async () => {
   llm.on({ model: 'broken-main' }, noReply);
   llm.on({ model: 'tasks-main' }, request => {
     const turn = request.messages.slice(request.messages.findLastIndex(message => message.role === 'user'));
-    const asked = JSON.stringify(turn[0]!.content);
-    const steps = asked.includes('thanks')
+    const said = JSON.stringify(turn);
+    const asked = /\[(\w+)\]/.exec(JSON.stringify(turn[0]!.content))![1];
+    const steps = said.includes('thanks')
       ? [{ name: 'post_message', arguments: '{"text":"Done."}' }, noReply.toolCalls[0]!]
       : [
+          { name: 'post_message', arguments: '{"text":"On it. I started a thread for this."}' },
           {
             name: 'create_task',
-            arguments: JSON.stringify({ message_id: /\[(\w+)\]/.exec(asked)![1], title: 'Fix the login redirect' }),
+            arguments: JSON.stringify({
+              message_id: /Posted message (\w+)/.exec(said)?.[1],
+              title: 'Fix the login redirect',
+            }),
           },
-          { name: 'post_message', arguments: '{"text":"On it. I started a thread for this."}' },
-          { name: 'post_message', arguments: '{"text":"It may take a few minutes."}' },
+          {
+            name: 'start_thread',
+            arguments: JSON.stringify({
+              task_id: /Added task (\w+)/.exec(said)?.[1],
+              brief: 'Find why the login page redirects twice.',
+              context_message_ids: [asked],
+            }),
+          },
           noReply.toolCalls[0]!,
         ];
     return { toolCalls: [steps[turn.filter(message => message.role === 'tool').length]!] };
@@ -228,37 +239,41 @@ describe('Bot', () => {
   });
 
   describe('a task the main session makes', () => {
-    it('is the asking message, with a title and the id of the first post after it, which carries its line; later posts carry none', async () => {
+    it("is the bot's own post, with a title; the asking message stays plain and its words reach the task session", async () => {
       const asking = await asAda('/messages', {
         channel: 'tasks',
         text: 'the login page redirects twice, can you fix it?',
       });
 
-      let posts: { id: string; text: string }[] = [];
+      let task!: { id: string; text: string; labels: Record<string, string> };
       await vi.waitFor(async () => {
-        const { threads } = await board.threads({ channel: 'tasks' });
-        posts = threads
-          .map(({ message }) => message)
-          .filter(message => message.author?.kind !== 'person' && !message.task);
-        expect(posts.map(post => post.text).toSorted()).toEqual([
-          'It may take a few minutes.',
-          'On it. I started a thread for this.',
-        ]);
+        ({ message: task } = (await board.tasks.list({ channel: 'tasks', state: 'all' })).tasks[0]!);
+        expect(task).toMatchObject({
+          text: 'On it. I started a thread for this.',
+          labels: { title: 'Fix the login redirect' },
+        });
+        expect(
+          JSON.stringify((await memory.listMessages({ threadId: `bot:tasks:${task.id}`, perPage: false })).messages),
+        ).toContain('Messages copied word for word:\\n[Ада-Lovelace');
       }, until);
-      const { tasks } = await board.tasks.list({ channel: 'tasks', state: 'all' });
-      const started = posts.find(post => post.text.startsWith('On it'))!;
-
-      expect(tasks.map(({ message }) => message)).toMatchObject([
-        { id: asking.message.id, labels: { title: 'Fix the login redirect', message: started.id } },
-      ]);
+      expect(
+        JSON.stringify((await memory.listMessages({ threadId: `bot:tasks:${task.id}`, perPage: false })).messages),
+      ).toContain('the login page redirects twice, can you fix it?');
+      expect((await board.thread(asking.message.id, { limit: 1 })).message.task).toBeFalsy();
 
       await asAda('/messages', { channel: 'tasks', text: 'thanks!' });
       await vi.waitFor(async () => {
         const { threads } = await board.threads({ channel: 'tasks' });
         expect(threads.map(({ message }) => message.text)).toContain('Done.');
       }, until);
-      const { tasks: after } = await board.tasks.list({ channel: 'tasks', state: 'all' });
-      expect(after.map(({ message }) => message.labels.message)).toEqual([started.id]);
+      const { threads } = await board.threads({ channel: 'tasks' });
+      expect(
+        threads
+          .filter(({ message }) => message.author?.kind !== 'person')
+          .map(({ message }) => message.text)
+          .toSorted(),
+      ).toEqual(['Done.', 'On it. I started a thread for this.']);
+      expect((await board.tasks.list({ channel: 'tasks', state: 'all' })).tasks).toHaveLength(1);
     });
   });
 

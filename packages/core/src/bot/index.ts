@@ -81,7 +81,6 @@ export class Bot {
       requestContext.set(MASTRA_THREAD_ID_KEY, target.threadId);
       let claim: ClaimedTask;
       let posted = false;
-      const created: string[] = [];
       let nudges = 0;
 
       const end = async () => {
@@ -123,24 +122,22 @@ export class Bot {
               inputSchema: z.object({ text: z.string() }),
               execute: async ({ text }, context) => {
                 const post = await board.as(this.id).post(this.id, { text, id: context.agent?.toolCallId });
-                await Promise.all(created.splice(0).map(id => board.label(id, { set: { message: post.id } })));
                 await board.label(message, { unset: ['typing'] });
-                return 'Posted.';
+                return `Posted message ${post.id}.`;
               },
             }),
             no_reply: noReply,
             create_task: createTool({
               id: 'create_task',
               description:
-                'Add a task to the list, with a short title: the message that asked becomes the task. The next message you post shows the task above it. Returns its id.',
+                'Make a message you posted a task, with a short title: the task shows above it, and its thread sits under it. Returns its id.',
               inputSchema: z.object({
-                message_id: z.string().describe('The id of the message in the channel that asked for it.'),
+                message_id: z.string().describe('The id of the message you posted about the job.'),
                 title: z.string().max(60).describe('A few words that name the job, such as "Fetch top 5 HN stories".'),
               }),
               execute: async ({ message_id, title }) => {
                 const { task } = await board.as(this.id).tasks.create({ re: message_id });
                 await board.label(task.id, { set: { title } });
-                created.push(task.id);
                 return `Added task ${task.id}.`;
               },
             }),
@@ -186,9 +183,13 @@ export class Bot {
               inputSchema: z.object({
                 task_id: z.string().describe('The id of a task on the list to work on.'),
                 brief: z.string(),
-                context_message_ids: z.array(z.string()).max(8).optional().describe('Ids of messages in the channel.'),
+                context_message_ids: z
+                  .array(z.string())
+                  .min(1)
+                  .max(8)
+                  .describe('Ids of the messages in the channel that asked for the job.'),
               }),
-              execute: async ({ task_id, brief, context_message_ids = [] }) => {
+              execute: async ({ task_id, brief, context_message_ids }) => {
                 const copied = await Promise.all(
                   context_message_ids.map(async id => {
                     const { message } = await board.thread(id, { limit: 1 });
@@ -290,7 +291,12 @@ export class Bot {
             onAbort: end,
             onError: async () => {
               await end();
-              if (task) await wake(this.agent, `[${message}] thread "${root.text}" (${message}): turn failed`, message);
+              if (task)
+                await wake(
+                  this.agent,
+                  `[${message}] thread "${root.labels.title ?? root.text}" (${message}): turn failed`,
+                  message,
+                );
             },
           },
         },
@@ -319,7 +325,7 @@ export class Bot {
           const { message } = await board.thread(event.message.re, { limit: 1 });
           await wake(
             this.agent,
-            `[${event.message.id}] thread "${message.text}" (${message.id}): ${event.message.text}`,
+            `[${event.message.id}] thread "${message.labels.title ?? message.text}" (${message.id}): ${event.message.text}`,
             event.message.id,
           );
         }

@@ -1,6 +1,6 @@
 ---
 title: 'Reference: Bot | Bots'
-description: 'API reference for the Bot class, its constructor options, and the Mastra methods that register, list, and add bots.'
+description: 'API reference for the Bot class, its constructor options, and the Mastra methods that get, list, and add bots.'
 packages:
   - '@mastra/core'
 ---
@@ -19,21 +19,38 @@ import { Bot } from '@mastra/core/bot'
 import { PostgresStore } from '@mastra/pg'
 import { mainAgent, threadAgent } from './agents'
 
+const generalBot = new Bot({
+  id: 'general',
+  name: 'General',
+  agent: mainAgent,
+  threadAgent,
+})
+
 export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
-  bots: {
-    general: new Bot({ agent: mainAgent, threadAgent }),
-  },
+  bots: { generalBot },
 })
 ```
 
-The key in `bots` is the bot's id and the name of its channel.
+As with agents, the key in `bots` is only the key the bot is registered under. The bot's `id` names its channel.
 
 ## Constructor parameters
 
 <PropertiesTable
   content={[
+  {
+    name: 'id',
+    type: 'string',
+    description:
+      "The bot's id and the name of its channel. The bot's memory threads, `bot:<id>` and `bot:<id>:<task id>`, are named after it too.",
+  },
+  {
+    name: 'name',
+    type: 'string',
+    isOptional: true,
+    description: 'What Studio shows for the bot. Studio shows the id when it is unset.',
+  },
   {
     name: 'agent',
     type: 'Agent',
@@ -51,29 +68,34 @@ The key in `bots` is the bot's id and the name of its channel.
 
 ## Mastra methods
 
-### `mastra.getBot(id)`
+### `mastra.getBot(key)`
 
-Returns the bot registered under `id`. Throws a `MastraError` with id `MASTRA_GET_BOT_NOT_FOUND` when none is.
+Returns the bot registered under `key` in `bots`. Throws a `MastraError` with id `MASTRA_GET_BOT_NOT_FOUND` when none is.
+
+### `mastra.getBotById(id)`
+
+Returns the bot whose `id` is `id`, or else the bot registered under `id` as a key. Throws a `MastraError` with id `MASTRA_GET_BOT_BY_ID_NOT_FOUND` when none is.
 
 ### `mastra.listBots()`
 
-Returns every registered bot, keyed by id.
+Returns every registered bot, keyed by the key it's registered under.
 
-### `mastra.addBot({ id, agent, threadAgent })`
+### `mastra.addBot({ id, name, agent, threadAgent })`
 
-Adds a bot at runtime from the ids of its two agents and stores it, so it's registered again at the next start. On a running server, the bot creates its channel and starts reading at once.
+Adds a bot at runtime from the ids of its two agents, registered under its id, and stores it with its name, so it's registered again at the next start. On a running server, the bot creates its channel and starts reading at once.
 
 Returns: `Promise<void>`
 
 <PropertiesTable
   content={[
   { name: 'id', type: 'string', description: "The bot's id and the name of its channel." },
+  { name: 'name', type: 'string', isOptional: true, description: 'What Studio shows for the bot.' },
   { name: 'agent', type: 'string', description: 'The id of a registered agent to use as the main agent.' },
   { name: 'threadAgent', type: 'string', description: 'The id of a registered agent to use as the thread agent.' },
 ]}
 />
 
-Throws a `MastraError` with id `MASTRA_ADD_BOT_NOT_CONFIGURED` when the Mastra config has no `bots` (set `bots: {}` when no bot is defined in code), and `MASTRA_ADD_BOT_DUPLICATE_KEY` when a bot with that id is already registered. A bot defined in code wins over a stored one with the same id.
+Throws a `MastraError` with id `MASTRA_ADD_BOT_NOT_CONFIGURED` when the Mastra config has no `bots` (set `bots: {}` when no bot is defined in code), and `MASTRA_ADD_BOT_DUPLICATE_KEY` when a registered bot already has that id, or is registered under it as a key. A bot defined in code wins over a stored one with the same id.
 
 ## Storage
 

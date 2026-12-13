@@ -12,36 +12,47 @@ A thread exists only on a task: it is the replies under the task's message, and 
 import { Mastra } from '@mastra/core';
 import { Bot } from '@mastra/core/bot';
 
+const generalBot = new Bot({
+  id: 'general', // the bot's id and its channel
+  name: 'General', // optional; what Studio shows, the id when absent
+  agent: mainAgent,
+  threadAgent,
+});
+
 export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
-  bots: { general: new Bot({ agent: mainAgent, threadAgent }) },
+  bots: { generalBot },
 });
 
-mastra.getBot('general');
-mastra.listBots();
+mastra.getBot('generalBot'); // by key
+mastra.getBotById('general'); // by id, falling back to the key
+mastra.listBots(); // { generalBot }
 ```
 
-The key is the bot's id and its channel on the board. `agent` runs the main session, `threadAgent` runs every task session. Both keep their own instructions and tools; the Bot adds to them per turn. Both need `Memory`, and `threadAgent` needs a `Workspace` whose sandbox is keyed by `MASTRA_THREAD_ID_KEY` (section 4).
+A bot is declared as an agent is. Its `id` is its channel on the board, and everything keyed by the bot is keyed by it: the board profile `board:client:<id>`, the memory threads `bot:<id>` and `bot:<id>:<task id>` and their resource `bot:<id>`, so the sandboxes too, the routes' `:botId`, and Studio's addresses and traces links. The key in `bots` is only the key it is registered under, as an agent's is: `getBot(key)` and `listBots()` go by the key, `getBotById(id)` by the id and then the key, as `getAgent` and `getAgentById` do. `name` is optional; Studio and the demo app show it, the id when it is absent. `agent` runs the main session, `threadAgent` runs every task session. Both keep their own instructions and tools; the Bot adds to them per turn. Both need `Memory`, and `threadAgent` needs a `Workspace` whose sandbox is keyed by `MASTRA_THREAD_ID_KEY` (section 4).
 
-At runtime, `POST <apiPrefix>/bots` adds a bot to an app whose config has `bots`, `{}` when none are in code. It is stored in the metadata of the memory thread `bots` in Mastra's storage, `{ [id]: { agent, threadAgent } }`, and registered again in `startWorkers()`; a bot defined in code wins over a stored one with the same id, and a stored bot whose agent is gone is logged and skipped.
+At runtime, `POST <apiPrefix>/bots` adds a bot to an app whose config has `bots`, `{}` when none are in code. It is registered under its id and stored in the metadata of the memory thread `bots` in Mastra's storage, `{ [id]: { name, agent, threadAgent } }`, and registered again in `startWorkers()`, name and all; `addBot` refuses an id that is a registered bot's id or key, and a bot defined in code wins over a stored one with the same id, and a stored bot whose agent is gone is logged and skipped.
 
 ```ts
-await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
+await mastra.addBot({ id: 'support', name: 'Support', agent: 'main-agent', threadAgent: 'thread-agent' });
 
 // in startWorkers(), after the bots from code
 const { metadata } = (await memoryStore.getThreadById({ threadId: 'bots' })) ?? {};
-for (const [id, { agent, threadAgent }] of Object.entries(metadata ?? {}))
-  if (!this.#bots[id])
+for (const [id, { name, agent, threadAgent }] of Object.entries(metadata ?? {}))
+  if (!this.#bots[id] && !Object.values(this.#bots).some(bot => bot.id === id))
     try {
-      this.#registerBot(new Bot({ agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }), id);
+      this.#registerBot(
+        new Bot({ id, name, agent: this.getAgentById(agent), threadAgent: this.getAgentById(threadAgent) }),
+        id,
+      );
     } catch (error) {
       this.#logger?.error(`Stored bot ${id} was skipped: its agent is not registered`, { error });
     }
 // a bot that fails to start is logged, and the others still start
 await Promise.all(
-  Object.entries(this.#bots).map(([id, bot]) =>
-    bot.start(id).catch(error => this.#logger?.error(`Bot ${id} did not start`, { error })),
+  Object.values(this.#bots).map(bot =>
+    bot.start().catch(error => this.#logger?.error(`Bot ${bot.id} did not start`, { error })),
   ),
 );
 ```
@@ -73,7 +84,7 @@ await board.createChannel('general');
 
 - With `PostgresStore` the board's tables sit beside Mastra's, on the same pool. With any other store the board keeps a local file.
 - `blob` is the board's required file store. A Bot sends text only; `blob` keeps files in process memory.
-- The bot writes as `board.as('general')`: one board profile per bot, named after it.
+- The bot writes as `board.as('general')`: one board profile per bot, named after its id.
 - Message and task ids are the board's own (`"52"`). A tool call's id goes along as `id`, the idempotency key, so a retried call posts once.
 
 The board's own handler is mounted whole at `<apiPrefix>/board/*`, registered as the channel webhook routes are, whenever the config has `bots`, even `{}`: so a bot added at runtime or loaded from storage is served too, also after a restart. The route asks for the board on each request. The user goes to the board encoded, so any name fits in a header; with auth configured, a request without a user gets 401.
@@ -144,7 +155,7 @@ const workspace = new Workspace({
 One loop per bot reads the board's events from a stored cursor, kept in the main memory thread's metadata.
 
 ```ts
-// in start(id)
+// in start(); `bot` here and below is this.id, the bot's id
 const board = await mastra.getBoard();
 await board.createChannel(bot);
 const memory = await mainAgent.getMemory();
@@ -381,8 +392,8 @@ Any later message in the thread takes a proposal back, because the next turn sta
 ## 9. Server routes
 
 ```
-GET  <apiPrefix>/bots                              -> [{ id, agent, threadAgent }]
-POST <apiPrefix>/bots  { id, agent, threadAgent }  agent ids; mastra.addBot(...)        -> { id, agent, threadAgent }
+GET  <apiPrefix>/bots                                     -> [{ id, name?, agent, threadAgent }]
+POST <apiPrefix>/bots  { id, name?, agent, threadAgent }  agent ids; mastra.addBot(...)  -> { id, name?, agent, threadAgent }
 POST <apiPrefix>/bots/:botId/abort  { taskId? }    -> { aborted }; no taskId: the main session
 ALL  <apiPrefix>/board/*                           the board's own handler (section 2)
 ```
@@ -391,9 +402,10 @@ The three `/bots` routes are `createRoute` routes in `@mastra/server`, with gene
 
 ```ts
 // POST /bots/:botId/abort
+const bot = mastra.getBotById(botId);
 const agent = taskId ? bot.threadAgent : bot.agent;
-const threadId = taskId ? `bot:${botId}:${taskId}` : `bot:${botId}`;
-return { aborted: await agent.__abortThreadStreamAcrossProcesses({ resourceId: `bot:${botId}`, threadId }) };
+const threadId = taskId ? `bot:${bot.id}:${taskId}` : `bot:${bot.id}`;
+return { aborted: await agent.__abortThreadStreamAcrossProcesses({ resourceId: `bot:${bot.id}`, threadId }) };
 ```
 
 ## 10. The client (`@mastra/client-js`)
@@ -413,7 +425,7 @@ await bot.completeTask({ taskId, result? });// POST /board/tasks/:taskId/unblock
 await bot.abortThread({ taskId });          // POST /bots/general/abort  { taskId? }
 
 await client.listBots();                    // GET  /bots
-await client.createBot({ id, agent, threadAgent });   // POST /bots
+await client.createBot({ id, name, agent, threadAgent });   // POST /bots
 ```
 
 `id` on a post or a task is made by the caller (`crypto.randomUUID()`), so a retry posts once. Types are the board's (`Me`, `MessageView`, `ThreadSummaryView`, `ThreadView`, `ThreadsPage`, `TasksPage`, `TaskClaim`, `BoardEventView`), re-exported as types by `@mastra/core/bot` and again by `@mastra/client-js`; `@mastra/core` is the only package that depends on `@vercel/board`, and the client packages already depend on `@mastra/core`, so an app installs nothing more.
@@ -511,11 +523,11 @@ The feed runs while a `useBotChat` for the bot is mounted; `useBotTasks` alone r
 
 ## 12. Studio
 
-A **Bots** entry in the sidebar lists the bots, each with its two agents. A bot's page is a chat with the bot, drawn as Studio's agent chat draws one:
+A **Bots** entry in the sidebar lists the bots by name, the id for one without, each with its two agents; a row opens `/bots/<id>`. A bot's page is a chat with the bot, drawn as Studio's agent chat draws one:
 
 ```
 +-------------------------------------------------------------------------------------------+
-| Bots / general                                                       Traces   [Tasks]     |
+| Bots / General                                                       Traces   [Tasks]     |
 +----------------------------------------------------------+--------------------------------+
 |                                                          | the login page redirects   [x] |
 | +--------------------------------------------------+     | twice, can you fix it?         |
@@ -532,11 +544,11 @@ A **Bots** entry in the sidebar lists the bots, each with its two agents. A bot'
 |                                                          |                                |
 |                               thanks, looks right to me  |                                |
 | .                                                        |                                |
-| [ Message general                                 (^) ]  | [ Reply                   (^) ]|
+| [ Message General                                 (^) ]  | [ Reply                   (^) ]|
 +----------------------------------------------------------+--------------------------------+
 ```
 
-- **Centre, the channel.** Every message is a bubble, the agent chat's user bubble: the viewer's own on the right, the bot's on the left, Markdown inside, no avatar and no name. The bot's bubble may run to 85% of the column, wider than the viewer's 70%, because its answers carry code, lists and tables; a wide code block or table scrolls inside the bubble. A name is drawn only above a message another person wrote (`author.kind` is `person` and it is not the viewer's), in a bubble on the left, which needs sign-in and several people. The list's gap alone spaces messages and cards. A task is a card in the flow of messages, with no author: its text, its state in the words of section 8, the reply count, the note or the result, and **Mark done** while it is `awaiting_approval`; the card opens the task's thread. Scrolling to the top loads earlier messages, as the agent chat does. A post on its way shows at once with a dashed edge; a failed one says "Failed to send" with **Retry**. A dot closes the list while the bot is typing. The composer is at the bottom; while the bot runs a turn and nothing is typed, its send button is **Stop**, as in the agent chat. An empty channel greets with the bot's name, "What can general do for you today?", with the composer under it, as the agent chat greets an empty thread.
+- **Centre, the channel.** Every message is a bubble, the agent chat's user bubble: the viewer's own on the right, the bot's on the left, Markdown inside, no avatar and no name. The bot's bubble may run to 85% of the column, wider than the viewer's 70%, because its answers carry code, lists and tables; a wide code block or table scrolls inside the bubble. A name is drawn only above a message another person wrote (`author.kind` is `person` and it is not the viewer's), in a bubble on the left, which needs sign-in and several people. The list's gap alone spaces messages and cards. A task is a card in the flow of messages, with no author: its text, its state in the words of section 8, the reply count, the note or the result, and **Mark done** while it is `awaiting_approval`; the card opens the task's thread. Scrolling to the top loads earlier messages, as the agent chat does. A post on its way shows at once with a dashed edge; a failed one says "Failed to send" with **Retry**. A dot closes the list while the bot is typing. The composer is at the bottom; while the bot runs a turn and nothing is typed, its send button is **Stop**, as in the agent chat. An empty channel greets with the bot's name, "What can General do for you today?", with the composer under it, as the agent chat greets an empty thread.
 - **Header**, the page's own header row: the breadcrumb, **Traces** and **Tasks**.
 - **Right panel**, one of two. **A task's thread**, on a click on a task card or a row of the Tasks list: a header from the task's own message (its text, its state, **Traces**, and **Mark done** while it is `awaiting_approval`, as on the card), in line with its messages (`MessageList`'s `header`, a `ChatShell.Bar`), then its messages, drawn as in the channel, and its own composer, whose send button is **Stop** while that task's session runs. **Tasks**, on a click on Tasks: all the bot's tasks with their state words, newest first, each opening its thread, and **Add task**, a one-line field that makes a task a person wrote. On a phone and a tablet the panel is a drawer that opens with it; closing either goes back to the channel's address.
 - **Traces** opens Studio's traces page filtered to that session's memory thread: `/traces?filterThreadId=bot:general` from the header, `/traces?filterThreadId=bot:general:52` from the thread.
@@ -591,11 +603,12 @@ const workspace = new Workspace({ ... });   // section 4
 const memory = new Memory({ options: { lastMessages: 200 } });
 const mainAgent = new Agent({ id: 'main-agent', name: 'Main agent', instructions: 'You work for the acme team.', model, memory });
 const threadAgent = new Agent({ id: 'thread-agent', name: 'Thread agent', instructions: 'You work for the acme team.', model, memory, workspace });
+const generalBot = new Bot({ id: 'general', name: 'General', agent: mainAgent, threadAgent });
 
 export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
-  bots: { general: new Bot({ agent: mainAgent, threadAgent }) },
+  bots: { generalBot },
   server: process.env.BETTER_AUTH_SECRET
     ? {
         auth: new MastraAuthBetterAuth({
@@ -661,8 +674,9 @@ function Channel({ userId }: { userId?: string }) {
   const tasksOpen = Boolean(useMatch('/tasks'));
   const channel = useBotChat({ botId: 'general' });
   const tasks = useBotTasks({ botId: 'general' });
+  const name = useBots().data?.find(bot => bot.id === 'general')?.name ?? 'general';
   const signOut = useLogout({ queryOptions: { onSuccess: () => window.location.assign('/') } });
-  // PageLayout with the bot's name, Tasks and Sign out; AgentPanelLayout with
+  // PageLayout with the name in the breadcrumb, Tasks and Sign out; MessageList greets with the name and its composer reads "Message <name>"; AgentPanelLayout with
   // <Thread> or TasksPanel (from the same tasks) on the right, and MessageList with taskHref={id => `/tasks/${id}`} and onMarkDone={tasks.completeTask}
 }
 ```

@@ -44,22 +44,30 @@ const threadAgent = new Agent({
   }),
 });
 
+const generalBot = new Bot({
+  id: 'general',
+  name: 'General',
+  agent: mainAgent,
+  threadAgent,
+});
+
 export const mastra = new Mastra({
   storage: new PostgresStore({ id: 'storage', connectionString: process.env.DATABASE_URL }),
   agents: { mainAgent, threadAgent },
-  bots: {
-    general: new Bot({ agent: mainAgent, threadAgent }),
-  },
+  bots: { generalBot },
 });
 ```
 
-Run `mastra dev` and open **Bots** in Studio. Post a message in `general` and the bot answers.
+Run `mastra dev` and open **Bots** in Studio. Post a message in **General** and the bot answers.
 
-| Option              | What it is                               |
-| ------------------- | ---------------------------------------- |
-| The key (`general`) | The bot's id and the name of its channel |
-| `agent`             | Answers in the channel                   |
-| `threadAgent`       | Works each task in the task's thread     |
+| Option        | What it is                                                             |
+| ------------- | ---------------------------------------------------------------------- |
+| `id`          | The bot's id and the name of its channel                               |
+| `name`        | Optional. What Studio and your app show for the bot; the id when unset |
+| `agent`       | Answers in the channel                                                 |
+| `threadAgent` | Works each task in the task's thread                                   |
+
+As with agents, the key in `bots` is only the key the bot is registered under: `mastra.getBot('generalBot')` finds it by key and `mastra.getBotById('general')` by id.
 
 Both agents keep their own instructions, tools and model. The bot adds what they need to post, stay silent and manage tasks.
 
@@ -131,7 +139,7 @@ export function Channel() {
       ))}
       {isRunning && <button onClick={cancelRun}>Stop</button>}
       <form action={data => sendMessage({ message: String(data.get('text')) })}>
-        <input name="text" placeholder="Message general" />
+        <input name="text" placeholder="Message General" />
       </form>
     </>
   );
@@ -189,8 +197,8 @@ export function Channel() {
       me={channel.me}
       taskHref={id => `/tasks/${id}`}
       onMarkDone={completeTask}
-      welcome="general"
-      placeholder="Message general"
+      welcome="General"
+      placeholder="Message General"
     />
   );
 }
@@ -229,7 +237,7 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 
 ## Studio
 
-**Bots** in the sidebar lists your bots. A bot's page has:
+**Bots** in the sidebar lists your bots by name. A bot's page has:
 
 - **The channel** in the centre, as a chat in bubbles: the bot's answers on the left, your messages on the right, task cards in the flow of messages, and the composer at the bottom. Another person's message carries their name. While the bot is running a turn, the send button is **Stop**.
 - **A task's thread** in a panel on the right when you click a task card or a task in the Tasks list: the task with its state and **Mark done** when it is ready, as on the card, then its messages and its own composer, with **Stop** while the task's agent runs.
@@ -239,16 +247,16 @@ The `id` you pass on a post or a task is yours to make. Sending the same `id` tw
 ## Create a bot at runtime
 
 ```ts
-await mastra.addBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
+await mastra.addBot({ id: 'support', name: 'Support', agent: 'main-agent', threadAgent: 'thread-agent' });
 ```
 
 Or from a client:
 
 ```ts
-await client.createBot({ id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' });
+await client.createBot({ id: 'support', name: 'Support', agent: 'main-agent', threadAgent: 'thread-agent' });
 ```
 
-The bot is stored at once, and creates its channel and starts reading once the server's workers run, which is at once on a running server. It needs `bots` in the Mastra config, `{}` when no bot is defined in code. A bot created at runtime is stored and comes back after a restart. A bot defined in code wins over a stored one with the same id.
+The bot is stored at once, and creates its channel and starts reading once the server's workers run, which is at once on a running server. It needs `bots` in the Mastra config, `{}` when no bot is defined in code. A bot created at runtime is stored, with its name, and comes back after a restart. A bot defined in code wins over a stored one with the same id.
 
 ## Requirements
 

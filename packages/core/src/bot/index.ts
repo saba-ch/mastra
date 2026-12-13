@@ -151,7 +151,7 @@ export class Bot {
                 return tasks
                   .map(({ message }) =>
                     [
-                      `[${message.id}] ${message.text} (${message.task?.state})`,
+                      `[${message.id}] ${message.labels.title ?? message.text} (${message.task?.state})`,
                       message.task?.blocked?.kind,
                       message.task?.blocked?.reason,
                       message.task?.result,

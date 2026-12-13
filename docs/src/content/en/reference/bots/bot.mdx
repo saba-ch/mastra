@@ -33,7 +33,7 @@ export const mastra = new Mastra({
 })
 ```
 
-As with agents, the key in `bots` is only the key the bot is registered under. The bot's `id` names its channel.
+As with agents, the key in `bots` is only the key the bot is registered under. The bot's `id` names its channel. `new Mastra` throws a `MastraError` with id `MASTRA_ADD_BOT_DUPLICATE_KEY` when the config has more than one bot with the same `id`.
 
 ## Constructor parameters
 

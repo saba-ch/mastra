@@ -254,6 +254,21 @@ describe('Bot', () => {
       ).rejects.toMatchObject({ id: 'MASTRA_ADD_BOT_DUPLICATE_KEY' });
     });
 
+    it('two bots in the config with the same id are refused', () => {
+      const [main, thread] = [agent('wakes-main'), agent('wakes-thread')];
+      expect(
+        () =>
+          new Mastra({
+            storage,
+            agents: { main, thread },
+            bots: {
+              generalBot: new Bot({ id: 'general', agent: main, threadAgent: thread }),
+              otherBot: new Bot({ id: 'general', agent: main, threadAgent: thread }),
+            },
+          }),
+      ).toThrow(expect.objectContaining({ id: 'MASTRA_ADD_BOT_DUPLICATE_KEY' }));
+    });
+
     it('a stored bot whose agent is gone is skipped, and the rest still start', async () => {
       const fromStorage = new Mastra({ storage, agents: { main: agent('wakes-main') }, bots: {} });
       restarted.push(fromStorage);

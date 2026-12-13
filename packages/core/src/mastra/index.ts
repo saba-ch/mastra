@@ -2418,6 +2418,15 @@ export class Mastra<
       };
       Object.entries(config.bots).forEach(([key, bot]) => {
         if (bot != null) {
+          if (Object.values(this.#bots).some(registered => registered.id === bot.id)) {
+            throw new MastraError({
+              id: 'MASTRA_ADD_BOT_DUPLICATE_KEY',
+              domain: ErrorDomain.MASTRA,
+              category: ErrorCategory.USER,
+              text: `Bot with id ${bot.id} is already registered`,
+              details: { status: 409, botId: bot.id },
+            });
+          }
           this.#registerBot(bot, key);
         }
       });

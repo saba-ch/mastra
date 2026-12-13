@@ -130,18 +130,20 @@ export function MessageList({
                           onMarkDone={onMarkDone && (() => onMarkDone(message.id))}
                         />
                       ) : message.by.actor === me.actor ? (
-                        <Message from="user">
+                        <Message from="user" flush>
                           <MarkdownRenderer>{message.text}</MarkdownRenderer>
                         </Message>
                       ) : (
-                        <Message from="assistant">
+                        <div className="flex flex-col items-start gap-1">
                           {message.author?.kind === 'person' && (
                             <Txt as="span" variant="label" tone="muted">
                               {message.author.name ?? message.author.handle}
                             </Txt>
                           )}
-                          <MarkdownRenderer>{message.text}</MarkdownRenderer>
-                        </Message>
+                          <Message from="assistant" bubble flush>
+                            <MarkdownRenderer>{message.text}</MarkdownRenderer>
+                          </Message>
+                        </div>
                       )}
                     </MessageScrollerItem>
                   ))}
@@ -149,6 +151,7 @@ export function MessageList({
                     <MessageScrollerItem key={post.id} messageId={post.id}>
                       <Message
                         from="user"
+                        flush
                         pending
                         footer={
                           post.failed && (

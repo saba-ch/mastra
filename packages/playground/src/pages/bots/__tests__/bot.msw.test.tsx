@@ -81,12 +81,12 @@ describe('Bot page', () => {
   });
 
   describe('when another person posted in the channel', () => {
-    it("shows that person's name on their message", async () => {
+    it("shows that person's name above their message", async () => {
       serveBoard(page([summary(message('42', { ...byBen, text: 'the deploy is green' }))]));
       renderPage();
 
       const theirs = (await screen.findByText('the deploy is green')).closest<HTMLElement>('[data-slot="message"]');
-      expect(within(theirs ?? document.body).getByText('ben')).not.toBeNull();
+      expect(theirs?.previousElementSibling?.textContent).toBe('ben');
     });
   });
 

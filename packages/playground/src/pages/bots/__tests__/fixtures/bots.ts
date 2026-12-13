@@ -88,6 +88,7 @@ export const page = (threads: ThreadSummaryView[], older: string | null = null):
 });
 
 export const awaitingTask = message('52', {
+  ...byAda,
   text: 'the login page redirects twice, can you fix it?',
   labels: { title: 'Fix the login redirect', message: '72' },
   task: task({
@@ -96,11 +97,11 @@ export const awaitingTask = message('52', {
   }),
 });
 
-/** Each task the bot made from a message of ada's, with a title, and its line on the bot's message that starts it. */
+/** Each task is a message of ada's the bot made a task with a title, its line on the bot's message that starts it. */
 export const tasksInEveryState: ThreadsPage = page([
-  summary(message('40', { ...byAda, text: 'the login page redirects twice, can you fix it?' })),
   summary(
     message('50', {
+      ...byAda,
       text: 'rotate the staging keys',
       labels: { title: 'Rotate the staging keys', message: '70' },
       task: task({}),
@@ -108,6 +109,7 @@ export const tasksInEveryState: ThreadsPage = page([
   ),
   summary(
     message('51', {
+      ...byAda,
       text: 'update the changelog',
       labels: { title: 'Update the changelog', message: '71' },
       task: task({ state: 'claimed' }),
@@ -117,6 +119,7 @@ export const tasksInEveryState: ThreadsPage = page([
   summary(awaitingTask, 3),
   summary(
     message('53', {
+      ...byAda,
       text: 'check the backup job',
       labels: { title: 'Check the backup job', message: '73' },
       task: task({ state: 'blocked', blocked: { kind: 'needs_input', reason: 'Waiting for a reply.' } }),
@@ -124,6 +127,7 @@ export const tasksInEveryState: ThreadsPage = page([
   ),
   summary(
     message('54', {
+      ...byAda,
       text: 'ship the release',
       labels: { title: 'Ship the release', message: '74' },
       task: task({ state: 'completed', result: 'Released 1.2.0.' }),

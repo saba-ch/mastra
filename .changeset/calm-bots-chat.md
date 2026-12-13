@@ -2,7 +2,7 @@
 '@mastra/playground-ui': minor
 ---
 
-Added the Bots view's components under `@mastra/playground-ui/domains/bots/*`: a bot's channel with task cards (`MessageList`, `ThreadItem`), a task's thread (`ThreadPanel`) and the task list with Add task (`TasksPanel`, `AddTask`). They take what `useBotChat` and `useBotTasks` return, so an app can show a bot's channel as Studio does.
+Added the Bots view's components under `@mastra/playground-ui/domains/bots/*`: a bot's channel with each task as one line above the bot's message that starts it (`MessageList`, `ThreadItem`), a task's thread (`ThreadPanel`) and the task list with Add task (`TasksPanel`, `AddTask`). They take what `useBotChat` and `useBotTasks` return, so an app can show a bot's channel as Studio does.
 
 ```tsx
 import { MessageList } from '@mastra/playground-ui/domains/bots/message-list';

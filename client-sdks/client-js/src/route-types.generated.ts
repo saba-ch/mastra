@@ -5137,6 +5137,8 @@ type Shared_Type_118 = {
 type Shared_Type_119 = {
   /** The bot id, which is also its channel on the board */
   id: string;
+  /** What Studio shows for the bot; the id when absent */
+  name?: string | undefined;
   /** Id of the agent that runs the main session */
   agent: string;
   /** Id of the agent that runs every task session */
@@ -26022,6 +26024,8 @@ export interface GetBots_RouteContract {
 export type PostBots_Body = {
   /** The bot id, which is also its channel on the board: lowercase letters, digits, `_` and `-` */
   id: string;
+  /** What Studio shows for the bot; the id when absent */
+  name?: string | undefined;
   /** Id of the agent that runs the main session */
   agent: string;
   /** Id of the agent that runs every task session */

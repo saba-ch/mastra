@@ -19,14 +19,16 @@ export const LIST_BOTS_ROUTE = createRoute({
   responseType: 'json',
   responseSchema: listBotsResponseSchema,
   summary: 'List bots',
-  description: 'Returns the registered bots, from code and created at runtime, with the ids of their two agents.',
+  description:
+    'Returns the registered bots, from code and created at runtime, with their names and the ids of their two agents.',
   tags: ['Bots'],
   requiresAuth: true,
   handler: async ({ mastra }) => {
     if (!coreFeatures.has('bots')) throw new HTTPException(501, { message: 'Bots need a newer @mastra/core.' });
     try {
-      return Object.entries(mastra.listBots()).map(([id, bot]) => ({
-        id,
+      return Object.values(mastra.listBots()).map(bot => ({
+        id: bot.id,
+        name: bot.name,
         agent: bot.agent.id,
         threadAgent: bot.threadAgent.id,
       }));
@@ -47,11 +49,11 @@ export const CREATE_BOT_ROUTE = createRoute({
     'Adds a bot from the ids of two registered agents and stores it, so it is registered again after a restart. 400 when the Mastra config has no `bots`, 409 when the id is taken.',
   tags: ['Bots'],
   requiresAuth: true,
-  handler: async ({ mastra, id, agent, threadAgent }) => {
+  handler: async ({ mastra, id, name, agent, threadAgent }) => {
     if (!coreFeatures.has('bots')) throw new HTTPException(501, { message: 'Bots need a newer @mastra/core.' });
     try {
-      await mastra.addBot({ id, agent, threadAgent });
-      return { id, agent, threadAgent };
+      await mastra.addBot({ id, name, agent, threadAgent });
+      return { id, name, agent, threadAgent };
     } catch (error) {
       return handleError(error, 'Error creating bot');
     }
@@ -73,8 +75,8 @@ export const ABORT_BOT_ROUTE = createRoute({
   handler: async ({ mastra, botId, taskId }) => {
     if (!coreFeatures.has('bots')) throw new HTTPException(501, { message: 'Bots need a newer @mastra/core.' });
     try {
-      const bot = mastra.getBot(botId);
-      const resourceId = `bot:${botId}`;
+      const bot = mastra.getBotById(botId);
+      const resourceId = `bot:${bot.id}`;
       const agent = taskId ? bot.threadAgent : bot.agent;
       const threadId = taskId ? `${resourceId}:${taskId}` : resourceId;
       return { aborted: await agent.__abortThreadStreamAcrossProcesses({ resourceId, threadId }) };

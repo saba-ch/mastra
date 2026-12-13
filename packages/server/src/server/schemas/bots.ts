@@ -6,6 +6,7 @@ export const botIdPathParams = z.object({
 
 const botSchema = z.object({
   id: z.string().describe('The bot id, which is also its channel on the board'),
+  name: z.string().optional().describe('What Studio shows for the bot; the id when absent'),
   agent: z.string().describe('Id of the agent that runs the main session'),
   threadAgent: z.string().describe('Id of the agent that runs every task session'),
 });

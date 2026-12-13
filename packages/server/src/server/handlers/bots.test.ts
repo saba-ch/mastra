@@ -38,7 +38,7 @@ describe('the bot routes', () => {
       logger: false,
       storage: new InMemoryStore(),
       agents: { mainAgent, threadAgent },
-      bots: { general: new Bot({ agent: mainAgent, threadAgent }) },
+      bots: { generalBot: new Bot({ id: 'general', name: 'General', agent: mainAgent, threadAgent }) },
     });
   });
 
@@ -47,11 +47,11 @@ describe('the bot routes', () => {
     model.close();
   });
 
-  it('lists the bots from code and the ones created at runtime, by the ids of their agents', async () => {
+  it('lists the bots from code and the ones created at runtime, by their ids, with their names and the ids of their agents', async () => {
     await CREATE_BOT_ROUTE.handler({ mastra, id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' } as any);
 
     expect(await LIST_BOTS_ROUTE.handler({ mastra } as any)).toEqual([
-      { id: 'general', agent: 'main-agent', threadAgent: 'thread-agent' },
+      { id: 'general', name: 'General', agent: 'main-agent', threadAgent: 'thread-agent' },
       { id: 'support', agent: 'main-agent', threadAgent: 'thread-agent' },
     ]);
   });

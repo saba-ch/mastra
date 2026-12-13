@@ -7713,6 +7713,7 @@ export const API_ROUTE_METADATA = {
     "bodyParams": [
       "agent",
       "id",
+      "name",
       "threadAgent"
     ],
     "hasQuery": false,

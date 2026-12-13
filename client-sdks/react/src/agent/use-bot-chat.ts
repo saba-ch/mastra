@@ -59,10 +59,7 @@ export const useBotChat = ({
   botId: string;
   taskId?: string;
 }): {
-  /**
-   * The channel's top-level messages, or the task's replies, oldest first. A task the bot made carries its title in
-   * the label `title` and, in `message`, the id of the bot's message that starts it, and is shown with that message.
-   */
+  /** The channel's top-level messages, or the task's replies, oldest first. */
   messages: MessageView[];
   /** The task's own message, with its `task`, as the board's `ThreadView` has it. Undefined for the channel. */
   message: MessageView | undefined;
@@ -185,10 +182,7 @@ export const useBotChat = ({
       ? (replies[taskId] ?? [])
       : Object.values(threads)
           .map(listed => listed.message)
-          .filter(
-            root =>
-              !boundary || (board.messages[root.labels.message ?? root.id]?.createdAt ?? root.createdAt) >= boundary,
-          )
+          .filter(root => !boundary || root.createdAt >= boundary)
           .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
     message: taskId ? board.messages[taskId] : undefined,
     pending: board.pending.filter(held => held.taskId === taskId),

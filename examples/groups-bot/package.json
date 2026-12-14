@@ -4,7 +4,7 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "server": "node --env-file=/root/projects/.env --env-file=.env server.ts",
+    "server": "node --env-file=.env server.ts",
     "web": "vite web"
   },
   "dependencies": {

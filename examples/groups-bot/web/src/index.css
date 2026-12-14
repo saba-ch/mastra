@@ -72,12 +72,20 @@ h2 {
   white-space: pre-wrap;
   line-height: 1.5;
 }
-.sender {
-  font-size: 12px;
-  color: #8a8a8f;
+.messages li {
+  max-width: 80%;
+  align-self: flex-start;
 }
-.human .sender {
-  color: #b9b9be;
+.messages li.human {
+  align-self: flex-end;
+  background: #26262a;
+  border-radius: 10px;
+  padding: 6px 12px;
+}
+.messages li.worker {
+  background: #16202c;
+  border-radius: 10px;
+  padding: 6px 12px;
 }
 .task {
   display: flex;
@@ -88,7 +96,6 @@ h2 {
   color: #9ec5ff;
 }
 .replying,
-.note,
 .status {
   color: #8a8a8f;
   font-size: 12px;

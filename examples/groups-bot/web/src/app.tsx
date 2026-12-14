@@ -3,11 +3,8 @@ import type { GroupTask } from '@mastra/client-js';
 import { useEffect, useState } from 'react';
 
 const group = new MastraClient({ baseUrl: window.location.origin }).getGroup('bot');
-type Room = Awaited<ReturnType<ReturnType<typeof group.getConversation>['details']>>;
-
-const channel = group
-  .listConversations()
-  .then(async list => group.getConversation(list.findLast(c => !c.parentThreadId)?.id ?? (await group.createConversation({ title: 'channel' })).id));
+const channel = group.getConversation('channel');
+type Room = Awaited<ReturnType<typeof channel.details>>;
 
 export function App() {
   const [room, setRoom] = useState<Room>();
@@ -18,8 +15,7 @@ export function App() {
   const [draft, setDraft] = useState('');
 
   async function refresh() {
-    const conversation = await channel;
-    const [next, board] = await Promise.all([conversation.details(), conversation.listTasks()]);
+    const [next, board] = await Promise.all([channel.details(), channel.listTasks()]);
     const opened = await Promise.all(
       board.flatMap(task => (task.threadId ? [group.getConversation(task.threadId).details()] : [])),
     );
@@ -32,7 +28,7 @@ export function App() {
     const controller = new AbortController();
     void (async () => {
       await refresh();
-      const reader = (await (await channel).subscribe(controller.signal)).getReader();
+      const reader = (await channel.subscribe(controller.signal)).getReader();
       while (true) {
         const { value, done } = await reader.read();
         if (done) return;
@@ -51,14 +47,14 @@ export function App() {
     return 'to do';
   };
   const markDone = async (task: GroupTask) => {
-    await (await channel).updateTask({ taskId: task.id, status: 'completed' });
+    await channel.updateTask({ taskId: task.id, status: 'completed' });
     await refresh();
   };
   const send = async () => {
     const content = draft.trim();
     if (!content) return;
     setDraft('');
-    await (await channel).post({ content });
+    await channel.post({ content });
   };
 
   const open = tasks.find(task => task.id === panel);
@@ -78,7 +74,6 @@ export function App() {
             const task = tasks.find(t => t.id === message.taskId);
             return (
               <li key={message.id} className={message.role}>
-                <span className="sender">{message.sender}</span>
                 <p>{message.content}</p>
                 {task && message.sender === task.createdBy && (
                   <div className="task">
@@ -141,15 +136,11 @@ export function App() {
           <p className="status">{status(open)}</p>
           <ol className="messages">
             {thread?.messages.map(message => (
-              <li key={message.id} className={message.role}>
-                <span className="sender">{message.sender}</span>
+              <li key={message.id} className={`${message.role} ${message.sender}`}>
                 <p>{message.content}</p>
               </li>
             ))}
           </ol>
-          {thread?.resolved && (
-            <p className="note">Groups close a task thread after the worker's turn, so this thread takes no replies.</p>
-          )}
           {status(open) === 'ready to mark done' && <button onClick={() => markDone(open)}>Mark done</button>}
         </aside>
       )}

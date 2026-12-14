@@ -55,6 +55,9 @@ const memory = (await mastra.getStorage()!.getStore('memory'))!;
 const saveThread = memory.saveThread.bind(memory);
 memory.saveThread = ({ thread }) => saveThread({ thread: { ...thread, title: thread.title ?? '' } });
 
+// Without auth, the REST routes keep conversations under the resource 'studio'. Saving the same id again is an upsert.
+await mastra.getGroup('bot', { resourceId: 'studio' }).createConversation({ id: 'channel', title: 'channel' });
+
 const app = new Hono();
 await new MastraServer({ app, mastra, prefix: '/api' }).init();
 serve({ fetch: app.fetch, port: 4211, hostname: '127.0.0.1' }, () => console.log('ready on 127.0.0.1:4211'));

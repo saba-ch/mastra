@@ -22,11 +22,11 @@ router: ({ message }) => {
 
 **The worker has its own private session.** `memory: new Memory()` on each agent. Groups keep one memory thread per agent and conversation (`group:<conversation>:<handle>`).
 
-**The worker's result wakes the lead.** The second router rule wakes the lead in the thread. The lead calls `conversation_resolve` with one plain sentence, and Groups post that sentence in the channel with a link back to the thread.
+**The worker's result wakes the lead.** The second router rule wakes the lead in the thread. The lead calls `conversation_resolve` with one plain sentence, and Groups post that sentence in the channel.
 
 **A person marks a task done.** In the web app: `channel.updateTask({ taskId, status: 'completed' })`.
 
-**Task states.** Groups have three statuses. The web app shows five words but only four can happen:
+**Task states.** Groups have three statuses. The web app shows four states:
 
 ```ts
 if (task.status === 'completed') return 'done';
@@ -35,7 +35,9 @@ if (task.threadId || task.status === 'in_progress') return 'working';
 return 'to do';
 ```
 
-**Web app.** `@mastra/client-js` only: `getGroup('bot')`, `listConversations`, `createConversation`, `getConversation(id).details()`, `post`, `subscribe`, `listTasks`, `updateTask`. It shows the channel, a thread panel and a task list.
+**One channel.** At start the server saves the conversation `channel` with `createConversation({ id: 'channel' })`. Saving it again is an upsert.
+
+**Web app.** `@mastra/client-js` only: `getGroup('bot').getConversation('channel')`, `details`, `post`, `subscribe`, `listTasks`, `updateTask`. It shows the channel, a thread panel and a task list. People's posts sit on the right, agents' on the left; in a thread the worker's posts are shaded.
 
 **Two workarounds**, each marked in `server.ts`:
 
@@ -48,22 +50,22 @@ return 'to do';
 - **No sandbox or workspace per thread.** Nothing in Groups gives a thread its own workspace.
 - **A person cannot reply in a task thread.** Groups resolve the thread straight after the worker's turn (`conversation.ts:404`, or the lead's `conversation_resolve`). A later post there gets 409 (`packages/server/src/server/handlers/group-conversations.ts:175`). So "a reply in a thread wakes the worker" cannot happen. The router could not do it either: `RouteInput` does not say which conversation a post is in, and threads use the channel's router (`conversation.ts:311`).
 - **No "waiting for a reply" state.** Only `pending`, `in_progress` and `completed` exist (`packages/core/src/storage/domains/thread-state/base.ts:14`), and `conversation_ask_human` is not offered in threads (`packages/core/src/group/tools.ts:88-95`). The app does not show this state.
-- **The worker's result does not wake the lead on its own.** Groups copy it to the channel without routing it (`conversation.ts:394-403`). The router rule that wakes the lead in the thread is the workaround. If the lead replies in plain text there instead of resolving, Groups copy the lead's text to the channel under the worker's name (`conversation.ts:396-398`).
+- **The worker's result does not wake the lead on its own.** Groups copy it to the channel without routing it (`conversation.ts:392-403`). The router rule that wakes the lead in the thread is the workaround. If the lead replies in plain text there instead of resolving, Groups copy the lead's text to the channel under the worker's name (`conversation.ts:396-398`).
 - **Every person is "You".** The REST routes hard-code the sender and the task actor (`group-conversations.ts:138, 194, 308, 405, 417`).
 - **Live updates cover the channel only.** `subscribe()` carries events only while an exchange started by `/posts` or `/resume` runs, and a thread's messages go to the thread's own stream. The web app reloads the thread when the channel stream says something changed.
 - **The tool limit is the same everywhere.** `activeTools` cannot differ between the channel and a thread. The lead keeps `team_task_create` in threads and relies on its instructions not to use it. With a small model (`gpt-4.1-mini`) it often made follow-up tasks inside threads. With `claude-haiku-5.5` it did not.
 
 ## Run it
 
-Needs the Mastra workspace packages built (see `/root/projects/.briefs/groups-bot/status.md`), a Postgres database `groups_bot`, `DATABASE_URL` in `examples/groups-bot/.env` (not committed), and `AI_GATEWAY_API_KEY` in `/root/projects/.env`.
+Needs the workspace packages `@mastra/core`, `@mastra/memory`, `@mastra/pg`, `@mastra/hono` and `@mastra/client-js` built, a Postgres database, and two variables: `DATABASE_URL` and `AI_GATEWAY_API_KEY`. Put them in `examples/groups-bot/.env` (git-ignored), or pass a second `--env-file`.
+
+The example has its own `pnpm-workspace.yaml` and lockfile so it installs on its own, outside the monorepo workspace, linking the built packages.
 
 ```sh
 cd examples/groups-bot
 pnpm install
-setsid nohup node --env-file=/root/projects/.env --env-file=.env server.ts \
-  > /root/projects/.briefs/groups-bot/logs/server.log 2>&1 < /dev/null &
-setsid nohup pnpm exec vite web \
-  > /root/projects/.briefs/groups-bot/logs/web.log 2>&1 < /dev/null &
+node --env-file=.env server.ts   # or: pnpm server
+pnpm exec vite web               # or: pnpm web
 ```
 
 The server listens on `127.0.0.1:4211` and the web app on `http://127.0.0.1:5273`.

@@ -1,0 +1,28 @@
+{
+  "name": "examples-groups-bot",
+  "type": "module",
+  "private": true,
+  "version": "0.0.1",
+  "scripts": {
+    "server": "node --env-file=/root/projects/.env --env-file=.env server.ts",
+    "web": "vite web"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.6",
+    "@mastra/core": "link:../../packages/core",
+    "@mastra/hono": "link:../../server-adapters/hono",
+    "@mastra/memory": "link:../../packages/memory",
+    "@mastra/pg": "link:../../stores/pg",
+    "hono": "^4.13.18"
+  },
+  "devDependencies": {
+    "@mastra/client-js": "link:../../client-sdks/client-js",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.7"
+  }
+}

@@ -9,19 +9,16 @@ type Room = Awaited<ReturnType<typeof channel.details>>;
 export function App() {
   const [room, setRoom] = useState<Room>();
   const [tasks, setTasks] = useState<GroupTask[]>([]);
-  const [threads, setThreads] = useState<Record<string, Room>>({});
+  const [thread, setThread] = useState<Room>();
   const [panel, setPanel] = useState<string>();
   const [replying, setReplying] = useState<string>();
   const [draft, setDraft] = useState('');
+  const [threadDraft, setThreadDraft] = useState('');
 
   async function refresh() {
     const [next, board] = await Promise.all([channel.details(), channel.listTasks()]);
-    const opened = await Promise.all(
-      board.flatMap(task => (task.threadId ? [group.getConversation(task.threadId).details()] : [])),
-    );
     setRoom(next);
     setTasks(board);
-    setThreads(Object.fromEntries(opened.map(thread => [thread.id, thread])));
   }
 
   useEffect(() => {
@@ -34,15 +31,27 @@ export function App() {
         if (done) return;
         if (value.type === 'participant.started') setReplying(value.handle);
         else if (value.type === 'participant.finished') setReplying(undefined);
+        else if (value.type === 'thread.message.created')
+          setThread(open =>
+            open?.id === value.threadId && !open.messages.some(m => m.id === value.message.id)
+              ? { ...open, messages: [...open.messages, value.message] }
+              : open,
+          );
         else if (value.type !== 'message.delta') void refresh();
       }
     })().catch(error => controller.signal.aborted || console.error(error));
     return () => controller.abort();
   }, []);
 
+  const open = tasks.find(task => task.id === panel);
+  const threadId = open?.threadId;
+  useEffect(() => {
+    setThread(undefined);
+    if (threadId) void group.getConversation(threadId).details().then(setThread);
+  }, [threadId]);
+
   const status = (task: GroupTask) => {
     if (task.status === 'completed') return 'done';
-    if (task.threadId && threads[task.threadId]?.resolved) return 'ready to mark done';
     if (task.threadId || task.status === 'in_progress') return 'working';
     return 'to do';
   };
@@ -56,9 +65,12 @@ export function App() {
     setDraft('');
     await channel.post({ content });
   };
-
-  const open = tasks.find(task => task.id === panel);
-  const thread = open?.threadId ? threads[open.threadId] : undefined;
+  const reply = async () => {
+    const content = threadDraft.trim();
+    if (!content || !threadId) return;
+    setThreadDraft('');
+    await group.getConversation(threadId).post({ content });
+  };
 
   return (
     <div className="app">
@@ -80,7 +92,6 @@ export function App() {
                     <button onClick={() => setPanel(task.id)}>
                       {task.content} · {status(task)}
                     </button>
-                    {status(task) === 'ready to mark done' && <button onClick={() => markDone(task)}>Mark done</button>}
                   </div>
                 )}
               </li>
@@ -121,7 +132,7 @@ export function App() {
                   {task.content}
                 </button>
                 <span className="status">{status(task)}</span>
-                {status(task) === 'ready to mark done' && <button onClick={() => markDone(task)}>Mark done</button>}
+                {status(task) === 'working' && <button onClick={() => markDone(task)}>Mark done</button>}
               </li>
             ))}
           </ul>
@@ -133,7 +144,10 @@ export function App() {
             <h2>{open.content}</h2>
             <button onClick={() => setPanel(undefined)}>Close</button>
           </header>
-          <p className="status">{status(open)}</p>
+          <p className="status">
+            {status(open)}
+            {status(open) === 'working' && <button onClick={() => markDone(open)}>Mark done</button>}
+          </p>
           <ol className="messages">
             {thread?.messages.map(message => (
               <li key={message.id} className={`${message.role} ${message.sender}`}>
@@ -141,7 +155,28 @@ export function App() {
               </li>
             ))}
           </ol>
-          {status(open) === 'ready to mark done' && <button onClick={() => markDone(open)}>Mark done</button>}
+          {/* The worker's first turn runs inside the channel's exchange; a post to the thread before it ends would be a second writer. */}
+          {open.status !== 'completed' && thread?.messages.some(m => m.sender === open.assignee) && (
+            <form
+              onSubmit={event => {
+                event.preventDefault();
+                void reply();
+              }}
+            >
+              <textarea
+                value={threadDraft}
+                placeholder="Reply in the thread"
+                onChange={event => setThreadDraft(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    void reply();
+                  }
+                }}
+              />
+              <button type="submit">Send</button>
+            </form>
+          )}
         </aside>
       )}
     </div>

@@ -13,7 +13,8 @@
     "@mastra/hono": "link:../../server-adapters/hono",
     "@mastra/memory": "link:../../packages/memory",
     "@mastra/pg": "link:../../stores/pg",
-    "hono": "^4.13.18"
+    "hono": "^4.13.18",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@mastra/client-js": "link:../../client-sdks/client-js",

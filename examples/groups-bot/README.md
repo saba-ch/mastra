@@ -1,59 +1,61 @@
 # Groups bot
 
-A team bot built as an application on Groups, with no change to any Mastra package. One group conversation is the channel. Its members are a lead agent, a worker agent and people. The point is to see how far Groups carry the bot as they are.
+A team bot built as an application on Groups. One group conversation is the channel. Its members are a lead agent, a worker agent and people. A bigger job becomes a task with its own thread, where the worker uses a tool and people can follow up.
 
 ## How it is built
 
 All of the bot is in `server.ts`. The web app is in `web/src/app.tsx`.
 
-**Every post by a person wakes the lead.** A function router on the group:
+**A person's post in the channel wakes the lead; a post in a task's thread wakes the worker.** A function router on the group. A thread's `conversation` has a `parent`:
 
 ```ts
-router: ({ message }) => {
-  if (message.role === 'human') return 'lead';
-  if (message.sender === 'worker') return 'lead';
-  return [];
+router: ({ message, conversation }) => {
+  if (message.role !== 'human') return [];
+  return conversation.parent ? 'worker' : 'lead';
 },
 ```
 
 **The lead answers, or stays silent.** Groups drop a reply that is exactly `PASS`. The lead's instructions say when to use it.
 
-**A bigger job becomes a task.** The lead calls `team_task_create` with assignee `worker` and posts one sentence. Groups put the task's id on that post, open a thread on it with the lead and the worker, and run the worker there. The task gets the thread's id.
+**A bigger job becomes a task.** The lead calls `team_task_create` with a short title as `content`, a `brief` for the worker, and assignee `worker`, and posts one sentence. Groups put the task's id on that post, open a thread on it, post the brief there as its first message (`@worker Task: <brief>`), and run the worker. The task line in the channel shows the title.
+
+**The worker uses a tool.** The agent's own step limit applies in a group turn, so a tool result reaches the reply:
+
+```ts
+const worker = new Agent({
+  tools: { order_lookup: createTool({ id: 'order_lookup', inputSchema: z.object({ orderId: z.string() }), execute: ... }) },
+  defaultOptions: { maxSteps: 5, activeTools: ['order_lookup'] },
+  ...
+});
+```
+
+**The result comes back to the channel.** After the worker's first turn Groups copy its last message into the channel, once. Later turns in the thread copy nothing; they stay in the thread.
 
 **The worker has its own private session.** `memory: new Memory()` on each agent. Groups keep one memory thread per agent and conversation (`group:<conversation>:<handle>`).
 
-**The worker's result wakes the lead.** The second router rule wakes the lead in the thread. The lead calls `conversation_resolve` with one plain sentence, and Groups post that sentence in the channel.
-
-**A person marks a task done.** In the web app: `channel.updateTask({ taskId, status: 'completed' })`.
-
-**Task states.** Groups have three statuses. The web app shows four states:
+**A person marks a task done.** `channel.updateTask({ taskId, status: 'completed' })`. Completing a task closes its thread; a later post there gets 409. The web app shows three states:
 
 ```ts
 if (task.status === 'completed') return 'done';
-if (task.threadId && threads[task.threadId]?.resolved) return 'ready to mark done';
 if (task.threadId || task.status === 'in_progress') return 'working';
 return 'to do';
 ```
 
+**The open thread updates live.** The channel's `subscribe()` stream carries `thread.message.created` for its threads. A reply in the thread is sent with `group.getConversation(threadId).post({ content })`.
+
 **One channel.** At start the server saves the conversation `channel` with `createConversation({ id: 'channel' })`. Saving it again is an upsert.
 
-**Web app.** `@mastra/client-js` only: `getGroup('bot').getConversation('channel')`, `details`, `post`, `subscribe`, `listTasks`, `updateTask`. It shows the channel, a thread panel and a task list. People's posts sit on the right, agents' on the left; in a thread the worker's posts are shaded.
+**One limit kept.** `activeTools: ['order_lookup']` on the worker. Groups' turn prompt tells agents to complete tasks with `team_task_update`. Without the limit the worker marks its own task done, which closes the thread, and nobody can follow up.
 
-**Two workarounds**, each marked in `server.ts`:
+## What still does not fit
 
-- `memory.saveThread` gives a missing title a default of `''`. Without it every task thread fails on Postgres: `branch()` saves the thread with no title, and the column is NOT NULL.
-- `defaultOptions.activeTools` limits the tools each agent can use. Groups' turn prompt tells agents to finish tasks with `team_task_update`. Without the limit, the worker or the lead often marks the task done itself, and the person never gets to.
-
-## What did not fit
-
-- **The worker gets one model step.** Every turn runs with `maxSteps: 1` (`packages/core/src/group/delivery.ts:53`). Tool results never go back to the model, so the worker can only answer in text. It has no tools and no sandbox.
-- **No sandbox or workspace per thread.** Nothing in Groups gives a thread its own workspace.
-- **A person cannot reply in a task thread.** Groups resolve the thread straight after the worker's turn (`conversation.ts:404`, or the lead's `conversation_resolve`). A later post there gets 409 (`packages/server/src/server/handlers/group-conversations.ts:175`). So "a reply in a thread wakes the worker" cannot happen. The router could not do it either: `RouteInput` does not say which conversation a post is in, and threads use the channel's router (`conversation.ts:311`).
-- **No "waiting for a reply" state.** Only `pending`, `in_progress` and `completed` exist (`packages/core/src/storage/domains/thread-state/base.ts:14`), and `conversation_ask_human` is not offered in threads (`packages/core/src/group/tools.ts:88-95`). The app does not show this state.
-- **The worker's result does not wake the lead on its own.** Groups copy it to the channel without routing it (`conversation.ts:392-403`). The router rule that wakes the lead in the thread is the workaround. If the lead replies in plain text there instead of resolving, Groups copy the lead's text to the channel under the worker's name (`conversation.ts:396-398`).
-- **Every person is "You".** The REST routes hard-code the sender and the task actor (`group-conversations.ts:138, 194, 308, 405, 417`).
-- **Live updates cover the channel only.** `subscribe()` carries events only while an exchange started by `/posts` or `/resume` runs, and a thread's messages go to the thread's own stream. The web app reloads the thread when the channel stream says something changed.
-- **The tool limit is the same everywhere.** `activeTools` cannot differ between the channel and a thread. The lead keeps `team_task_create` in threads and relies on its instructions not to use it. With a small model (`gpt-4.1-mini`) it often made follow-up tasks inside threads. With `claude-haiku-5.5` it did not.
+- **The reply box waits for the worker's first turn.** That turn runs inside the channel's exchange. A post to the thread before it ends goes through a second instance of the same thread, and the first result is lost. The parent stream does not say when a thread's agent starts or finishes, so the app shows the box only after the worker has posted.
+- **The channel hears about a thread once.** A follow-up answered in the thread, and the task being done, show nothing in the channel except the task line's state.
+- **The lead does not hear back.** The copy into the channel is not routed, so the lead never sees the result unless a person posts again.
+- **No "waiting for a reply" state.** Tasks have `pending`, `in_progress` and `completed` only.
+- **No sandbox or workspace per thread.**
+- **Every person is "You".** The REST routes set the sender.
+- **The tool limit is the same everywhere.** `activeTools` cannot differ between the channel and a thread.
 
 ## Run it
 
@@ -68,4 +70,4 @@ node --env-file=.env server.ts   # or: pnpm server
 pnpm exec vite web               # or: pnpm web
 ```
 
-The server listens on `127.0.0.1:4211` and the web app on `http://127.0.0.1:5273`.
+The server listens on `127.0.0.1:4211` and the web app on `http://127.0.0.1:5273`. Try: "Please write a short status update for the customer about orders A-1001 and A-1002", then ask about A-1003 in the thread.
